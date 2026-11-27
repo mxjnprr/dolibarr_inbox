@@ -9484,7 +9484,7 @@
 		return I.ctx('INBOX_AJAX_URL', '') + 'body.php?id=' + m.id + (images ? '&images=1' : '') + (m.fold ? '&fold=1' : '');
 	}
 
-	const KIND_ICON = { pdf: 'file-pdf', image: 'file-image', zip: 'file-zip', mail: 'mail', csv: 'file-xls' };
+	const KIND_ICON = { pdf: 'file-pdf', image: 'file-image', zip: 'file-zip', mail: 'mail', csv: 'file-xls', sheet: 'file-xls' };
 	function tile(a, i) {
 		const warn = (a.warnings || []).length;
 		return '<div class="ibx-attachment' + (warn ? ' is-warning' : '') + '" data-att="' + i + '" draggable="true">'
@@ -10249,6 +10249,9 @@
 		if (/\.csv$/.test(n) || t === 'text/csv') {
 			return 'csv';
 		}
+		if (/\.(xlsx?|xlsm|xlt[xm]?|ods|ots)$/.test(n)) {
+			return 'sheet';
+		}
 		if (/^text\//.test(t) || /\.(txt|log|md|json|xml)$/.test(n)) {
 			return 'text';
 		}
@@ -10505,7 +10508,7 @@
 	function viewerKind(m, o) {
 		const a = !o.source && m.attachments ? m.attachments[o.index] : null;
 		// The viewer of another module, or an office document (shown by such a viewer): the size of a PDF
-		return o.viewer || (a && (a.kind === 'pdf' || a.kind === 'image' || /\.(docx?|xlsx?|pptx?|od[tsp]|rtf)$/i.test(a.name || ''))) ? 'doc' : 'other';
+		return o.viewer || (a && (a.kind === 'pdf' || a.kind === 'image' || a.kind === 'sheet' || /\.(docx?|xlsx?|pptx?|od[tsp]|rtf)$/i.test(a.name || ''))) ? 'doc' : 'other';
 	}
 	/** Opening of a PDF by the viewer of the browser: the width of the page, no panel of thumbnails when it obeys */
 	const PDF_OPEN = '#view=FitH&zoom=page-width&pagemode=none&navpanes=0';
@@ -10884,11 +10887,88 @@
 			} catch (err) {
 				body.innerHTML = '<div class="ibx-empty">' + esc(err.message) + '</div>';
 			}
+		} else if (a.kind === 'sheet') {
+			try {
+				sheetView(body, top, await attApi(m, a.part, 'sheet', force));
+			} catch (err) {
+				// Protected by a password, or not a spreadsheet inbox can read: said, and the file stays one click away
+				noPreview(body, top, m, a, force, err.message);
+			}
 		} else {
-			body.innerHTML = top + '<div class="ibx-empty">' + ic(KIND_ICON[a.kind] || 'attachment', 'ibx-empty__icon') + '<div class="ibx-empty__title ibx-breakall">' + esc(a.name) + '</div><div>' + esc(size(a.size)) + ' · ' + th('InboxNoPreview') + '</div>'
-				+ '<button type="button" class="ibx-btn ibx-btn--primary ibx-js-wdl2">' + ic('download') + ' ' + th('InboxDownload') + '</button></div>';
-			$('.ibx-js-wdl2', body).addEventListener('click', () => download(attUrl(m, a, 'download', force)));
+			noPreview(body, top, m, a, force, t('InboxNoPreview'));
 		}
+	}
+
+	/** A file inbox does not show: its name, its size, why, and the download */
+	function noPreview(body, top, m, a, force, why) {
+		body.innerHTML = top + '<div class="ibx-empty">' + ic(KIND_ICON[a.kind] || 'attachment', 'ibx-empty__icon') + '<div class="ibx-empty__title ibx-breakall">' + esc(a.name) + '</div><div>' + esc(size(a.size)) + ' · ' + esc(why) + '</div>'
+			+ '<button type="button" class="ibx-btn ibx-btn--primary ibx-js-wdl2">' + ic('download') + ' ' + th('InboxDownload') + '</button></div>';
+		$('.ibx-js-wdl2', body).addEventListener('click', () => download(attUrl(m, a, 'download', force)));
+	}
+
+	/** Letters of a column of a spreadsheet: 0 = A, 25 = Z, 26 = AA */
+	function sheetColumn(index) {
+		let name = '';
+		for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+			name = String.fromCharCode(65 + (n - 1) % 26) + name;
+		}
+		return name;
+	}
+	/**
+	 * A spreadsheet in the preview (xls, xlsx, ods, 1.152.0): the first rows of each sheet, read by the server
+	 * (InboxSheetReader) as texts; one tab per sheet, the letters of the columns and the numbers of the rows stay in view
+	 * @param {Element} body Body of the window
+	 * @param {string} top Warnings of the antivirus, above
+	 * @param {object} res {sheets: [{name, rows, truncated}], truncated, rows, cols}; a cell is its text, or {v, t} for a
+	 * number or a date
+	 */
+	function sheetView(body, top, res) {
+		const sheets = res.sheets || [];
+		const grid = sheet => {
+			const width = sheet.rows.reduce((n, row) => Math.max(n, row.length), 0);
+			if (!width) {
+				return I.html`<div class="ibx-empty">${t('InboxSheetEmpty')}</div>`;
+			}
+			const cols = Array.from({ length: width }, (x, i) => i);
+			const cell = c => {
+				if (c && typeof c === 'object') {
+					return I.html`<td class="is-number">${c.v}</td>`;
+				}
+				// A long text is cut by the column: whole in its tooltip
+				return c && c.length > 40 ? I.html`<td title="${c}">${c}</td>` : I.html`<td>${c || ''}</td>`;
+			};
+			return I.html`<table class="ibx-sheet__table ibx-js-selectall" tabindex="0"><thead><tr><th></th>${cols.map(i => I.html`<th scope="col">${sheetColumn(i)}</th>`)}</tr></thead>`
+				+ I.html`<tbody>${sheet.rows.map((row, r) => I.html`<tr><th scope="row">${r + 1}</th>${cols.map(i => cell(row[i]))}</tr>`)}</tbody></table>`;
+		};
+		body.innerHTML = top + I.html`<div class="ibx-sheet">`
+			+ (sheets.length > 1 ? I.html`<div class="ibx-tabs" role="tablist" aria-label="${t('InboxSheetTabs')}">${sheets.map((s, i) => I.html`<button type="button" class="ibx-tab" role="tab" data-sheet="${i}">${s.name}</button>`)}</div>` : '')
+			+ I.html`<div class="ibx-sheet__grid"></div><p class="ibx-sheet__note ibx-muted" hidden>${t('InboxSheetTruncated', res.rows, res.cols)}</p></div>`;
+		const tabs = [...body.querySelectorAll('.ibx-sheet .ibx-tab')];
+		const show = index => {
+			const sheet = sheets[index];
+			$('.ibx-sheet__grid', body).innerHTML = grid(sheet);
+			$('.ibx-sheet__grid', body).scrollTo(0, 0);
+			// Cut by the limits of the preview: this sheet, or the file (sheets left out) when no sheet says it
+			$('.ibx-sheet__note', body).hidden = !(sheet.truncated || (res.truncated && !sheets.some(s => s.truncated)));
+			tabs.forEach((b, i) => {
+				b.setAttribute('aria-selected', i === index ? 'true' : 'false');
+				b.tabIndex = i === index ? 0 : -1;
+			});
+		};
+		tabs.forEach((b, i) => {
+			b.addEventListener('click', () => show(i));
+			// Arrows between the tabs, as in a tab list
+			b.addEventListener('keydown', e => {
+				const to = e.key === 'ArrowRight' ? i + 1 : (e.key === 'ArrowLeft' ? i - 1 : -1);
+				if (to >= 0 && to < tabs.length) {
+					e.preventDefault();
+					e.stopPropagation();
+					show(to);
+					tabs[to].focus();
+				}
+			});
+		});
+		show(0);
 	}
 
 	/** CSV in a table, 500 lines (separator guessed: ; , or tab) */
