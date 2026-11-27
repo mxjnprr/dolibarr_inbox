@@ -1,5 +1,13 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: spreadsheets of the preview shown with the look their author gave them :   1.153.0
+  - fonts (bold, italic, underlined, struck, size, colour), backgrounds, borders, alignment, texts on several
+    lines, widths of the columns and merged cells, for xlsx, xls and ods; a long text goes over the empty cells
+    after it.
+  - the cells are a white sheet in both themes; every colour, size and line is checked by the server and by the
+    page, nothing of the file is written into the page as it is.
+  - doc page Inbox application (section Spreadsheets in the preview).
+
 - NEW: spreadsheets (xls, xlsx, ods) shown in the preview of an attachment :   1.152.0
   - the first rows of each sheet (1000 rows, 100 columns), one tab per sheet, numbers and dates as their format shows
     them. Values only: no formula computed again, no style, no picture.

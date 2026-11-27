@@ -18,7 +18,7 @@
 /**
  * \file    inbox/test/phpunit/InboxSheetReaderTest.php
  * \ingroup inbox
- * \brief   1.152.0: spreadsheets (xlsx, ods, xls) read for the preview of an attachment
+ * \brief   1.152.0: spreadsheets (xlsx, ods, xls) read for the preview of an attachment; 1.153.0: with their look
  */
 
 // From the command line only, never from the web: test/ stays in the Git branches
@@ -37,7 +37,8 @@ class InboxSheetReaderTest extends InboxTestCase
 {
 	const XLSX_NS = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 
-	const ODS_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
+	const ODS_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"'
+		.' xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 
 	/**
 	 * No database in these tests
@@ -79,7 +80,8 @@ class InboxSheetReaderTest extends InboxTestCase
 	/**
 	 * An xlsx workbook
 	 *
-	 * @param array<string,string> $sheets  Name => content of <sheetData>
+	 * @param array<string,string|array{0:string,1:string,2:string}> $sheets Name => content of <sheetData>, or what is
+	 *                                                                       written before it, its content, what is after
 	 * @param string               $strings Content of <sst>
 	 * @param string               $styles  Content of <styleSheet>
 	 * @param string               $props   Attributes of <workbookPr>
@@ -100,7 +102,8 @@ class InboxSheetReaderTest extends InboxTestCase
 			$n++;
 			$list .= '<sheet name="'.htmlspecialchars($name, ENT_QUOTES).'" sheetId="'.$n.'" r:id="rId'.$n.'"/>';
 			$rels .= '<Relationship Id="rId'.$n.'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'.$n.'.xml"/>';
-			$parts['xl/worksheets/sheet'.$n.'.xml'] = '<worksheet '.self::XLSX_NS.'><sheetData>'.$data.'</sheetData></worksheet>';
+			$data = is_array($data) ? $data : array('', $data, '');
+			$parts['xl/worksheets/sheet'.$n.'.xml'] = '<worksheet '.self::XLSX_NS.'>'.$data[0].'<sheetData>'.$data[1].'</sheetData>'.$data[2].'</worksheet>';
 		}
 		$parts['xl/workbook.xml'] = '<workbook '.self::XLSX_NS.'><workbookPr '.$props.'/><sheets>'.$list.'</sheets></workbook>';
 		$parts['xl/_rels/workbook.xml.rels'] = '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'.$rels.'</Relationships>';
@@ -113,13 +116,17 @@ class InboxSheetReaderTest extends InboxTestCase
 	 *
 	 * @param string $tables   The <table:table> elements
 	 * @param string $manifest Content of the manifest
+	 * @param string $styles   Styles of this file (content of <office:automatic-styles>)
+	 * @param string $named    Named styles (content of <office:styles> in styles.xml)
 	 * @return string
 	 */
-	private static function ods($tables, $manifest = '')
+	private static function ods($tables, $manifest = '', $styles = '', $named = '')
 	{
 		return self::zip(array(
 			'mimetype' => 'application/vnd.oasis.opendocument.spreadsheet',
-			'content.xml' => '<office:document-content '.self::ODS_NS.'><office:body><office:spreadsheet>'.$tables.'</office:spreadsheet></office:body></office:document-content>',
+			'styles.xml' => '<office:document-styles '.self::ODS_NS.'><office:styles>'.$named.'</office:styles></office:document-styles>',
+			'content.xml' => '<office:document-content '.self::ODS_NS.'><office:automatic-styles>'.$styles.'</office:automatic-styles><office:body><office:spreadsheet>'.$tables
+				.'</office:spreadsheet></office:body></office:document-content>',
 			'META-INF/manifest.xml' => '<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0">'.$manifest.'</manifest:manifest>',
 		));
 	}
@@ -340,8 +347,9 @@ class InboxSheetReaderTest extends InboxTestCase
 	 */
 	public function testXls()
 	{
+		// Font, format, and the text at the bottom of the cell as Excel writes it
 		$xf = function ($format) {
-			return self::rec(0x00E0, pack('vv', 0, $format).str_repeat("\0", 16));
+			return self::rec(0x00E0, pack('vvvC', 0, $format, 0, 0x20).str_repeat("\0", 13));
 		};
 		// Shared texts: 16 bit; 8 bit cut by a CONTINUE; 8 bit that goes on in 16 bit; one with formats of parts of it
 		$sst = pack('VV', 5, 5)
@@ -383,6 +391,149 @@ class InboxSheetReaderTest extends InboxTestCase
 		$this->assertSame(array('v' => '50.00%', 't' => 'n'), $rows[2][1]);
 		$this->assertSame(array('été!', '#DIV/0!', array('v' => '42', 't' => 'n'), 'TRUE', 'label'), $rows[3]);
 		$this->assertCount(4, $rows, 'the records of a chart placed in the sheet are not cells');
+	}
+
+	/**
+	 * 1.153.0, xlsx: fonts, backgrounds, borders, alignment of the cells, widths of the columns, merged cells
+	 *
+	 * @return void
+	 */
+	public function testXlsxLooks()
+	{
+		$styles = '<fonts count="3"><font><sz val="11"/><color theme="1"/></font><font><b/><i val="0"/><sz val="22"/><color rgb="FFFF0000"/></font>'
+			.'<font><u/><strike/><sz val="11"/><color theme="4" tint="0.5"/></font></fonts>'
+			.'<fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
+			.'<fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill>'
+			.'<fill><patternFill patternType="solid"><fgColor indexed="43"/></patternFill></fill></fills>'
+			.'<borders count="2"><border><left/><right/><top/><bottom/></border><border><left style="thin"><color auto="1"/></left>'
+			.'<right style="medium"><color rgb="FFC00000"/></right><top style="double"><color indexed="64"/></top><bottom style="dashed"/></border></borders>'
+			.'<cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+			.'<xf numFmtId="0" fontId="1" fillId="2" borderId="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>'
+			.'<xf numFmtId="2" fontId="2" fillId="3" borderId="0"/><xf numFmtId="0" fontId="0" fillId="1" borderId="0"/><xf numFmtId="0" fontId="0" fillId="3" borderId="0"/></cellXfs>'
+			// Looks of the conditions: the same elements, which are not the ones of the cells
+			.'<dxfs count="1"><dxf><font><b/><color rgb="FF00FF00"/></font><fill><patternFill><bgColor rgb="FF00FF00"/></patternFill></fill></dxf></dxfs>'
+			// Numbered colours changed by the author, written after the styles
+			.'<colors><indexedColors>'.str_repeat('<rgbColor rgb="00000000"/>', 43).'<rgbColor rgb="00123456"/></indexedColors></colors>';
+		$before = '<sheetFormatPr defaultColWidth="10"/><cols><col min="1" max="2" width="20" customWidth="1"/><col min="3" max="3" width="0" hidden="1"/></cols>';
+		$data = '<row r="1"><c r="A1" s="1" t="inlineStr"><is><t>Title</t></is></c><c r="B1" s="1"/><c r="D1" s="2"><v>1234.5</v></c></row>'
+			.'<row r="2"><c r="A2" s="3" t="inlineStr"><is><t>plain</t></is></c></row>'
+			.'<row r="4"><c r="B4" s="1"></c></row>'
+			// A background that goes down the sheet makes no row, and does not say that the sheet is cut
+			.'<row r="99"><c r="Z99" s="4"/></row><row r="1200"><c r="A1200" s="4"></c><c r="B1200" s="4"/></row>';
+		$after = '<mergeCells count="3"><mergeCell ref="A1:B1"/><mergeCell ref="A2:A3"/><mergeCell ref="bad"/></mergeCells>';
+		$reader = new InboxSheetReader();
+		$res = $reader->read(self::xlsx(array('s' => array($before, $data, $after)), '', $styles));
+
+		$this->assertSame('', $reader->error);
+		$sheet = $res['sheets'][0];
+		$this->assertFalse($sheet['truncated']);
+		$this->assertCount(4, $sheet['rows'], 'the framed cell left empty under the texts is kept, the background far below is not');
+		$this->assertSame(array(145, 145, 75, 75), $sheet['widths'], 'a hidden column is shown at the width of the others');
+		$this->assertSame(array(array(0, 0, 1, 2), array(1, 0, 2, 1)), $sheet['merges']);
+
+		$title = $sheet['rows'][0][0];
+		$this->assertSame('Title', $title['v']);
+		$this->assertEquals(array(
+			'b' => 1, 'w' => 1, 'c' => '#ff0000', 'g' => '#ddebf7', 'a' => 'c', 'va' => 't', 'z' => 2.0,
+			'bt' => array(3, '#000000', 'double'), 'br' => array(2, '#c00000', 'solid'), 'bb' => array(1, '#000000', 'dashed'), 'bl' => array(1, '#000000', 'solid'),
+		), $res['styles'][$title['s']]);
+		$this->assertSame(array('v' => '', 's' => $title['s']), $sheet['rows'][0][1], 'a cell without text kept for its look');
+		$this->assertSame('', $sheet['rows'][0][2]);
+		$number = $sheet['rows'][0][3];
+		$this->assertSame(array('1234.50', 'n'), array($number['v'], $number['t']));
+		$look = $res['styles'][$number['s']];
+		$this->assertSame(array(1, 1, '#123456'), array($look['u'], $look['k'], $look['g']), 'a numbered colour changed by the author');
+		$this->assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $look['c']);
+		$this->assertGreaterThan(0x4f, hexdec(substr($look['c'], 1, 2)), 'a colour of the theme made lighter');
+		$this->assertSame(array('plain'), $sheet['rows'][1], 'the grey pattern of Excel is no background');
+		$this->assertSame(array('', array('v' => '', 's' => $title['s'])), $sheet['rows'][3]);
+		$this->assertStringNotContainsString('00ff00', (string) json_encode($res['styles']));
+	}
+
+	/**
+	 * 1.153.0, ods: styles of the file and the named ones they inherit from, widths, merged cells
+	 *
+	 * @return void
+	 */
+	public function testOdsLooks()
+	{
+		$named = '<style:default-style style:family="table-cell"><style:text-properties fo:font-size="10pt"/></style:default-style>'
+			.'<style:style style:name="Default" style:family="table-cell"><style:text-properties fo:font-size="11pt"/></style:style>'
+			.'<style:style style:name="Heading" style:family="table-cell" style:parent-style-name="Default">'
+			.'<style:table-cell-properties fo:background-color="#ddebf7"/><style:text-properties fo:font-weight="bold" fo:color="#ff0000" fo:font-size="22pt"/></style:style>';
+		$styles = '<style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="2.54cm"/></style:style>'
+			.'<style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Heading">'
+			.'<style:table-cell-properties fo:background-color="transparent" fo:border="0.74pt solid #000000" fo:border-bottom="none" fo:wrap-option="wrap" style:vertical-align="middle"/>'
+			.'<style:paragraph-properties fo:text-align="end"/><style:text-properties fo:font-weight="normal" fo:font-style="italic" style:text-underline-style="solid"/></style:style>'
+			.'<style:style style:name="ce2" style:family="table-cell" style:parent-style-name="Default"><style:table-cell-properties fo:background-color="#ffff00"/></style:style>';
+		$tables = '<table:table table:name="t"><table:table-column table:style-name="co1" table:number-columns-repeated="2"/><table:table-column table:number-columns-repeated="1022"/>'
+			.'<table:table-row><table:table-cell table:style-name="ce1" office:value-type="string" table:number-columns-spanned="2" table:number-rows-spanned="2"><text:p>Title</text:p></table:table-cell>'
+			.'<table:covered-table-cell/><table:table-cell table:style-name="ce2" table:number-columns-repeated="1022"/></table:table-row>'
+			.'<table:table-row><table:covered-table-cell table:number-columns-repeated="2"/><table:table-cell office:value-type="string"><text:p>x</text:p></table:table-cell></table:table-row>'
+			// A coloured sheet down to its last row
+			.'<table:table-row table:number-rows-repeated="1048574"><table:table-cell table:style-name="ce2" table:number-columns-repeated="1024"/></table:table-row></table:table>';
+		$reader = new InboxSheetReader();
+		$res = $reader->read(self::ods($tables, '', $styles, $named));
+
+		$this->assertSame('', $reader->error);
+		$sheet = $res['sheets'][0];
+		$this->assertFalse($sheet['truncated'], 'cells without text never say that a sheet is cut');
+		$this->assertCount(2, $sheet['rows']);
+		$this->assertSame(array(96, 96, InboxSheetReader::DEFAULT_WIDTH), $sheet['widths']);
+		$this->assertSame(array(array(0, 0, 2, 2)), $sheet['merges']);
+		$title = $sheet['rows'][0][0];
+		$this->assertSame('Title', $title['v']);
+		$this->assertEquals(array(
+			'i' => 1, 'u' => 1, 'w' => 1, 'c' => '#ff0000', 'a' => 'r', 'va' => 'm', 'z' => 2.0,
+			'bt' => array(1, '#000000', 'solid'), 'br' => array(1, '#000000', 'solid'), 'bl' => array(1, '#000000', 'solid'),
+		), $res['styles'][$title['s']], 'what the style writes hides what its parents say: not bold, no background, no border below');
+		$this->assertSame(array('g' => '#ffff00'), $res['styles'][$sheet['rows'][0][2]['s']]);
+		$this->assertCount(3, $sheet['rows'][0], 'the background that goes on to the last column makes no column');
+		$this->assertSame(array('', '', 'x'), $sheet['rows'][1]);
+	}
+
+	/**
+	 * 1.153.0, xls: fonts, cell styles, colours changed by the author, widths, merged cells, cells without text
+	 *
+	 * @return void
+	 */
+	public function testXlsLooks()
+	{
+		$font = function ($height, $bits, $colour, $weight, $underline) {
+			return self::rec(0x0031, pack('vvvvvCCCC', $height, $bits, $colour, $weight, 0, $underline, 0, 0, 0)."\x01\x00A");
+		};
+		$xf = function ($font, $align, $lines, $more, $fill) {
+			return self::rec(0x00E0, pack('vvvCCCCVVv', $font, 0, 0, $align, 0, 0, 0, $lines, $more, $fill));
+		};
+		// Four plain fonts, then the one named 5 (there is no font 4): bold, italic, struck, underlined, 22 points
+		$globals = str_repeat($font(220, 0, 0x7FFF, 400, 0), 4).$font(440, 0x02 | 0x08, 10, 700, 1)
+			.$xf(0, 0x20, 0, 0, 0)
+			// Centred, wrapped, in the middle; left thin in colour 10, right medium in the colour of the window, top double
+			// in colour 8; plain background in colour 9
+			.$xf(5, 0x02 | 0x08 | 0x10, 1 | (2 << 4) | (6 << 8) | (10 << 16) | (64 << 23), 8 | (1 << 26), 9)
+			.self::rec(0x0092, pack('v', 3)."\x00\x00\x00\x00"."\xAB\xCD\xEF\x00"."\x12\x34\x56\x00");
+		$cells = self::rec(0x0055, pack('v', 10)).self::rec(0x007D, pack('vvvvvv', 0, 1, 20 * 256, 0, 0, 0))
+			.self::rec(0x0204, pack('vvv', 0, 0, 1).pack('vC', 5, 0).'Title').self::rec(0x0201, pack('vvv', 0, 1, 1))
+			.self::rec(0x00BE, pack('vv', 1, 0).pack('vv', 1, 1).pack('v', 1))
+			.self::rec(0x0203, pack('vvv', 1, 2, 0).pack('e', 2.5))
+			.self::rec(0x00E5, pack('v', 1).pack('vvvv', 0, 0, 0, 1));
+		$reader = new InboxSheetReader();
+		$res = $reader->read(self::ole('Workbook', self::biff($globals, $cells)));
+
+		$this->assertSame('', $reader->error);
+		$sheet = $res['sheets'][0];
+		$this->assertSame(array(145, 145, 75), $sheet['widths']);
+		$this->assertSame(array(array(0, 0, 1, 2)), $sheet['merges']);
+		$title = $sheet['rows'][0][0];
+		$this->assertSame('Title', $title['v']);
+		$this->assertEquals(array(
+			'b' => 1, 'i' => 1, 'u' => 1, 'k' => 1, 'w' => 1, 'c' => '#123456', 'g' => '#abcdef', 'a' => 'c', 'va' => 'm', 'z' => 2.0,
+			'bt' => array(3, '#000000', 'double'), 'br' => array(2, '#000000', 'solid'), 'bl' => array(1, '#123456', 'solid'),
+		), $res['styles'][$title['s']]);
+		$blank = array('v' => '', 's' => $title['s']);
+		$this->assertSame(array($title, $blank), $sheet['rows'][0]);
+		$this->assertSame(array($blank, $blank, array('v' => '2.5', 't' => 'n')), $sheet['rows'][1]);
+		$this->assertCount(1, $res['styles']);
 	}
 
 	/**
