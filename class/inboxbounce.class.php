@@ -69,11 +69,16 @@ class InboxBounce
 	 * Read a delivery report
 	 *
 	 * @param string $raw Source (whole, or at least its first 64 KB)
-	 * @return array{report_id:string,original:string,recipients:array<int,array{email:string,action:string,status:string,family:string,diagnostic:string}>}|null
+	 * @return array{report_id:string,original:string,recipients:array<int,array{email:string,action:string,status:string,family:string,diagnostic:string}>,copy:string,copy_headers_only:bool,truncated:bool,reporting_mta:string}|null
+	 *         copy: the mail returned (or its head only), as the report gives it; truncated: the copy is known to be cut
 	 */
 	public static function parse($raw)
 	{
+		$cut = strlen((string) $raw) > 524288;
 		$raw = substr((string) $raw, 0, 524288);
+		$copy = '';
+		$copyHeadersOnly = false;
+		$texts = '';
 		$head = self::headBlock($raw);
 		$type = self::header($head, 'Content-Type');
 		if (!preg_match('#^multipart/report\b#i', $type) || stripos($type, 'delivery-status') === false) {
@@ -98,7 +103,11 @@ class InboxBounce
 				if (preg_match('#^message/(global-)?delivery-status\b#', $partType)) {
 					$status = $body;
 				} elseif ($original === '' && preg_match('#^(message/rfc822|text/rfc822-headers|message/global|message/global-headers)\b#', $partType)) {
-					$original = self::messageId(self::headBlock(ltrim($body, "\r\n")));
+					$copy = ltrim($body, "\r\n");
+					$copyHeadersOnly = (bool) preg_match('#-headers\b#', $partType);
+					$original = self::messageId(self::headBlock($copy));
+				} elseif (strpos($partType, 'text/') === 0 && strlen($texts) < 20000) {
+					$texts .= substr($body, 0, 20000)."\n";
 				}
 			}
 		}
@@ -114,9 +123,13 @@ class InboxBounce
 			}
 		}
 		$recipients = array();
+		$reportingMta = '';
 		$groups = preg_split('/\r?\n[ \t]*\r?\n/', trim(str_replace("\r", '', $status)));
 		foreach ((array) $groups as $group) {
 			$fields = self::fields($group);
+			if ($reportingMta === '' && isset($fields['reporting-mta']) && preg_match('/^(?:[^;]*;)?\s*([a-z0-9.-]{1,253})/i', $fields['reporting-mta'], $m)) {
+				$reportingMta = strtolower($m[1]);
+			}
 			$email = '';
 			foreach (array('final-recipient', 'original-recipient') as $k) {
 				// An address only: no quote, bracket nor backslash, it goes in the title of an event (audit INBX-048)
@@ -152,10 +165,18 @@ class InboxBounce
 		}
 		$reportId = self::messageId($head);
 
+		// The copy is cut when the report itself was, or when the server says so in its text (Exim: « message
+		// truncated », Postfix: « ... headers only »)
+		$truncated = $cut || ($copy !== '' && preg_match('/\btruncated\b|\btronqu/i', $texts));
+
 		return array(
 			'report_id' => $reportId !== '' ? $reportId : 'fp:'.sha1(substr($raw, 0, 8192)),
 			'original' => $original,
 			'recipients' => array_values($recipients),
+			'copy' => $copy,
+			'copy_headers_only' => $copyHeadersOnly,
+			'truncated' => (bool) $truncated,
+			'reporting_mta' => $reportingMta,
 		);
 	}
 
@@ -380,7 +401,230 @@ class InboxBounce
 			return null;
 		}
 
-		return array('recipients' => $report['recipients'], 'sent' => $report['original'] !== '' ? $this->locate($report['original'], $accounts, true) : null);
+		return array('recipients' => $report['recipients'], 'sent' => $report['original'] !== '' ? $this->locate($report['original'], $accounts, true) : null,
+			'origin' => $this->origin($raw, $report));
+	}
+
+	/**
+	 * Did the mail of a report leave from here (1.165.0)? A report about a mail written in our name by someone else
+	 * (backscatter) looked like « a mail left from us ». The signals are read in the report and in its copy, each one
+	 * a clue, never a proof; only the DKIM signature of our own domain is checked against the DNS (our domain only).
+	 *
+	 * Issues:
+	 * - spoofed: no trace of the sending here, the sender is one of our domains, no valid signature of ours, and at
+	 *   least one strong signal (refusal for SPF / DMARC / DKIM, refused by our own server, signature of ours false,
+	 *   copy without our signature returned by a server not ours);
+	 * - ours_untracked: valid signature of our domain, no trace of the sending here: maybe a stolen password, unless
+	 *   the selector was declared a sending tool of ours (INBOX_KNOWN_DKIM_SELECTORS);
+	 * - unknown: anything else, the report is shown as before.
+	 *
+	 * @param string              $raw    Source of the report
+	 * @param array<string,mixed> $report Report read by parse()
+	 * @return array{verdict:string,signals:array<int,array{code:string,value:string}>,claimed:string,selector:string,original:string}
+	 */
+	public function origin($raw, array $report)
+	{
+		require_once __DIR__.'/inboxtrusteddomain.class.php';
+		require_once __DIR__.'/inboxsenderauth.class.php';
+		require_once __DIR__.'/inboxdkimverify.class.php';
+		$out = array('verdict' => 'unknown', 'signals' => array(), 'claimed' => '', 'selector' => '', 'original' => (string) $report['original']);
+		// A mailbox on an open service (gmail.com...) does not make that domain ours
+		$own = array_values(array_filter((new InboxTrustedDomain($this->db))->ownDomains(), function ($d) {
+			return !InboxTrustedDomain::isOpenService($d);
+		}));
+		$failed = array_values(array_filter($report['recipients'], function ($r) {
+			return $r['action'] === 'failed';
+		}));
+		if (!$own || !$failed) {
+			return $out;
+		}
+		$copy = (string) $report['copy'];
+		$copyHead = $copy !== '' ? self::headBlock($copy) : '';
+		// Who the mail claims to come from: the copy, else the address the report was sent to (the envelope sender)
+		$claimed = InboxSenderAuth::extractAddress(self::header($copyHead, 'From'));
+		if ($claimed === '') {
+			$claimed = InboxSenderAuth::extractAddress(self::header($copyHead, 'Return-Path'));
+		}
+		if ($claimed === '') {
+			$claimed = InboxSenderAuth::extractAddress(self::header(self::headBlock((string) $raw), 'To'));
+		}
+		$out['claimed'] = $claimed;
+		if ($claimed === '' || !InboxDkimVerify::ofDomains(InboxSenderAuth::getDomain($claimed), $own)) {
+			return $out;
+		}
+		if ($report['original'] !== '' && $this->sentHere($report['original'])) {
+			$out['signals'][] = array('code' => 'trace', 'value' => '');
+			return $out;
+		}
+		$signals = array(array('code' => 'no_trace', 'value' => ''));
+		$hosts = $this->ownHosts($own);
+
+		// Who wrote the report: our server (a mail of ours that did not leave) or a server of elsewhere
+		$reporter = (string) $report['reporting_mta'];
+		if ($reporter === '') {
+			$reporter = InboxSenderAuth::getDomain(InboxSenderAuth::extractAddress(self::header(self::headBlock((string) $raw), 'From')));
+		}
+		$foreignReporter = $reporter !== '' && !self::isOurHost($reporter, $own, $hosts);
+
+		$strong = false;
+		foreach ($failed as $r) {
+			if (self::authRefusal($r['status'], $r['diagnostic'])) {
+				$signals[] = array('code' => 'auth_refused', 'value' => $r['diagnostic'] !== '' ? $r['diagnostic'] : $r['status']);
+				$strong = true;
+				break;
+			}
+		}
+		foreach ($failed as $r) {
+			if ($foreignReporter && $r['family'] === 'refused' && InboxDkimVerify::ofDomains(InboxSenderAuth::getDomain($r['email']), $own)) {
+				$signals[] = array('code' => 'own_server_refused', 'value' => $r['email']);
+				$strong = true;
+				break;
+			}
+		}
+
+		$ownDkim = '';
+		if ($copy !== '') {
+			// A copy with its head only: a missing signature still shows, its body cannot be checked
+			$checks = InboxDkimVerify::verify($copy, $own, $report['truncated'] || $report['copy_headers_only']);
+			foreach ($checks as $c) {
+				if ($c['result'] === 'pass') {
+					$ownDkim = $c['d'].':'.$c['s'];
+					break;
+				}
+			}
+			$fails = array_filter($checks, function ($c) {
+				return $c['result'] === 'fail';
+			});
+			if ($ownDkim === '' && $fails) {
+				$signals[] = array('code' => 'bad_own_dkim', 'value' => '');
+				$strong = true;
+			} elseif (!$checks) {
+				$signals[] = array('code' => 'no_own_dkim', 'value' => '');
+				// Our mails leave signed: a copy without our signature, returned by a server of elsewhere, did not go
+				// through our servers. Returned by our own server, the mail may not have reached the signing step.
+				$strong = $strong || $foreignReporter;
+			}
+			$first = self::oldestReceivedBy($copyHead);
+			if ($first !== '' && !self::isOurHost($first, $own, $hosts)) {
+				$signals[] = array('code' => 'foreign_origin', 'value' => $first);
+			}
+		}
+
+		if ($ownDkim !== '') {
+			$out['selector'] = $ownDkim;
+			$known = array_filter(array_map('trim', explode(',', strtolower(getDolGlobalString('INBOX_KNOWN_DKIM_SELECTORS')))));
+			$out['signals'] = $signals;
+			$out['verdict'] = in_array($ownDkim, $known, true) ? 'unknown' : 'ours_untracked';
+			return $out;
+		}
+		$out['signals'] = $signals;
+		$out['verdict'] = $strong ? 'spoofed' : 'unknown';
+
+		return $out;
+	}
+
+	/**
+	 * A refusal that names the authentication of the sender: SPF, DKIM, DMARC (RFC 7372 codes 5.7.23 to 5.7.27, or
+	 * the words in the sentence of the server)
+	 *
+	 * @param string $status     Status code of the report
+	 * @param string $diagnostic Sentence of the remote server
+	 * @return bool
+	 */
+	public static function authRefusal($status, $diagnostic)
+	{
+		if (preg_match('/^[45]\.7\.2[3-7]$/', (string) $status) || preg_match('/\b[45]\.7\.2[3-7]\b/', (string) $diagnostic)) {
+			return true;
+		}
+
+		return (bool) preg_match('/\b(SPF|DKIM|DMARC)\b/i', (string) $diagnostic);
+	}
+
+	/**
+	 * A mail of this Message-ID was sent from here: by inbox, recorded by Dolibarr on a piece, or in a folder Sent
+	 * of a mailbox of the entity. Only a yes or no comes out, never where.
+	 *
+	 * @param string $messageId Message-ID without < >
+	 * @return bool
+	 */
+	public function sentHere($messageId)
+	{
+		global $conf;
+
+		$p = $this->db->prefix();
+		$id = $this->db->escape(substr((string) $messageId, 0, 250));
+		$in = "('".$id."', '<".$id.">')";
+		// getRow() adds its own LIMIT 1
+		$sqls = array(
+			"SELECT rowid FROM ".$p."inbox_outbox WHERE entity = ".((int) $conf->entity)." AND message_id IN ".$in,
+			"SELECT id FROM ".$p."actioncomm WHERE entity = ".((int) $conf->entity)." AND email_msgid IN ".$in,
+			"SELECT m.rowid FROM ".$p."inbox_mail as m INNER JOIN ".$p."inbox_folder as f ON f.rowid = m.fk_folder AND f.role = 'sent'"
+				." INNER JOIN ".$p."inbox_account as a ON a.rowid = m.fk_account AND a.entity = ".((int) $conf->entity)
+				." WHERE m.message_id = '".$id."'",
+		);
+		foreach ($sqls as $sql) {
+			if (is_object($this->db->getRow($sql))) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Servers of the mailboxes of the entity (IMAP and SMTP hosts)
+	 *
+	 * @param string[] $own Our domains
+	 * @return string[]
+	 */
+	protected function ownHosts(array $own)
+	{
+		global $conf;
+
+		$rows = $this->db->getRows("SELECT DISTINCT imap_host, smtp_host FROM ".$this->db->prefix()."inbox_account WHERE entity = ".((int) $conf->entity)." LIMIT 200");
+		$out = array();
+		foreach (is_array($rows) ? $rows : array() as $r) {
+			foreach (array((string) $r->imap_host, (string) $r->smtp_host) as $h) {
+				$h = strtolower(trim(preg_replace('#^[a-z]+://#i', '', $h)));
+				$h = preg_replace('/:[0-9]+$/', '', $h);
+				// A host on an open service (imap.gmail.com) is not a server of ours
+				if ($h !== '' && !InboxTrustedDomain::isOpenService(InboxTrustedDomain::registrable($h))) {
+					$out[$h] = $h;
+				}
+			}
+		}
+
+		return array_values($out);
+	}
+
+	/**
+	 * @param string   $host  Host name
+	 * @param string[] $own   Our domains
+	 * @param string[] $hosts Servers of our mailboxes
+	 * @return bool The host is one of our servers or in one of our domains
+	 */
+	protected static function isOurHost($host, array $own, array $hosts)
+	{
+		require_once __DIR__.'/inboxdkimverify.class.php';
+		$host = strtolower(trim((string) $host, " .[]"));
+
+		return in_array($host, $hosts, true) || InboxDkimVerify::ofDomains($host, $own);
+	}
+
+	/**
+	 * Server that took the mail first: « by » of the last Received of the head (the oldest)
+	 *
+	 * @param string $head Head of the copy
+	 * @return string Host, '' if none
+	 */
+	protected static function oldestReceivedBy($head)
+	{
+		$head = preg_replace('/\r?\n[ \t]+/', ' ', (string) $head);
+		if (!preg_match_all('/^Received:[ \t]*(.*)$/mi', $head, $m) || !$m[1]) {
+			return '';
+		}
+
+		return preg_match('/\bby\s+([a-z0-9][a-z0-9.-]{0,252})/i', (string) end($m[1]), $b) ? strtolower(rtrim($b[1], '.')) : '';
 	}
 
 	/**

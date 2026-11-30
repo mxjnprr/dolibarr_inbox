@@ -13,6 +13,7 @@
 - [Agenda panel](agenda-panel.md)
 - [Mails sent by a site: data sources](data-sources.md)
 - [Remote pictures: blocked, shown, always shown](remote-pictures.md): on a click, always for a sender, a domain or a host, our own domains
+- [Delivery reports of a mail written in our name, attached mails](spoofed-reports.md): where the mail of a report came from, attached mails never proven
 - [Public and shared domains](shared-domains.md)
 - [Blocked senders and anti-spam](anti-spam.md): blocked senders, Sieve, Rspamd beside Dolibarr
 - [New customer from a mail](new-customer.md)

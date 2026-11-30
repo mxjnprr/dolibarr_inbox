@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: a delivery report of a mail written in our name says so, an attached mail is never shown as proven :   1.165.0
+  - clues of the report and its copy, DKIM signature of our domain checked by inbox; red banner, orange when signed
+    by us without a trace, « one of our sending tools » (Settings > Anti-spam).
+  - viewer of an attached mail: bar always there, graded grey / orange / red; links checked, disabled in the copy.
+
 - FIX: a widget of a list or of actions placed by itself in the Dolibarr panel shows its lines :   1.164.6
   - its height was measured while its lines were still hidden by the short cell.
 

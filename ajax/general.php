@@ -88,6 +88,9 @@ function inboxGeneralSettings()
 		// Anti-spam (1.85.0): blocked senders, « probably legitimate » in the junk
 		'INBOX_BLOCKED_SENDERS' => array('right' => 'manager', 'default' => '1', 'check' => 'int:0:1'),
 		'INBOX_JUNK_LEGIT_CHECK' => array('right' => 'manager', 'default' => '1', 'check' => 'int:0:1'),
+		// 1.165.0: DKIM signatures of our domain made by a sending tool of ours (« domain:selector », comma separated): a
+		// report of a mail they signed is no longer told « left from you without a trace »
+		'INBOX_KNOWN_DKIM_SELECTORS' => array('right' => 'manager', 'default' => '', 'check' => 'selectors'),
 		// Known senders, authenticated, taken out of the junk by the synchronisation (1.147.0): off by default, only the mails
 		// arrived since it was turned on (date kept in INBOX_JUNK_RESCUE_SINCE)
 		'INBOX_JUNK_RESCUE' => array('right' => 'manager', 'default' => '0', 'check' => 'int:0:1', 'stamp_on' => 'INBOX_JUNK_RESCUE_SINCE'),
@@ -130,6 +133,9 @@ function inboxGeneralValid($check, $value)
 	if ($check === 'url') {
 		dol_include_once('/inbox/class/inboxspamrspamd.class.php');
 		return InboxSpamRspamd::validUrl($value);
+	}
+	if ($check === 'selectors') {
+		return $value === '' || (bool) preg_match('/^[a-z0-9.-]{1,253}:[a-z0-9._-]{1,63}(\s*,\s*[a-z0-9.-]{1,253}:[a-z0-9._-]{1,63}){0,19}$/i', $value);
 	}
 	if ($check === 'hosts') {
 		return $value === '' || (bool) preg_match('/^[a-z0-9.-]{1,253}(\s*,\s*[a-z0-9.-]{1,253}){0,9}$/i', $value);

@@ -9496,7 +9496,14 @@
 		if (m.report && m.report.recipients && m.report.recipients.length) {
 			const failed = m.report.recipients.filter(r => r.action === 'failed');
 			const delayed = m.report.recipients.filter(r => r.action !== 'failed');
-			if (failed.length) {
+			const origin = m.report.origin || {};
+			if (failed.length && origin.verdict === 'spoofed') {
+				// A mail written in our name by someone else (1.165.0): what the report says goes under the clues
+				banners += originBanner(origin, failed.map(r => bounceLine(r, 'InboxNotDeliveredTo')).join(''));
+			} else if (failed.length) {
+				if (origin.verdict === 'ours_untracked') {
+					banners += untrackedBanner(origin);
+				}
 				banners += banner('danger', 'warning', failed.map(r => bounceLine(r, 'InboxNotDeliveredTo')).join('') + gotoLink(m.report.sent, 'InboxBounceSeeSent'));
 			}
 			if (delayed.length) {
@@ -9711,6 +9718,80 @@
 		return '<div class="ibx-banner ibx-banner--' + type + '" role="' + (type === 'danger' ? 'alert' : 'status') + '">' + ic(icon) + '<div class="ibx-banner__text">' + html + '</div></div>';
 	}
 
+	/** Clues of a report about a mail written in our name, in the order they are told (1.165.0) */
+	const ORIGIN_SIGNALS = ['no_trace', 'own_server_refused', 'auth_refused', 'no_own_dkim', 'bad_own_dkim', 'foreign_origin'];
+
+	/**
+	 * Report of a mail that probably did not leave from here (1.165.0): someone wrote our address as the sender, the
+	 * mail was refused, the report came back to us. Each clue is a doubt, never a proof; never a green light. The
+	 * copy attached is the fraudulent mail: said first.
+	 * @param {object} origin Origin computed by the server
+	 * @param {string} reportHtml Lines of the report (HTML already escaped)
+	 */
+	function originBanner(origin, reportHtml) {
+		const signals = (origin.signals || []).filter(x => ORIGIN_SIGNALS.includes(x.code));
+		return I.html`<div class="ibx-banner ibx-banner--danger ibx-origin" role="alert">${I.raw(ic('spoof'))}<div class="ibx-banner__text">`
+			+ I.html`<p class="ibx-origin__title"><b>${t('InboxSpoofTitle')}</b></p><p>${t('InboxSpoofText', origin.claimed || '')}</p>`
+			+ I.html`<p><b>${t('InboxSpoofAdvice')}</b></p>`
+			+ I.html`<details class="ibx-origin__why"><summary>${t('InboxSpoofWhy')}</summary><ul class="ibx-origin__signals">`
+			+ signals.map(x => I.html`<li>${I.raw(ic('info'))}<span>${I.raw(I.thTerms('InboxSpoofSig_' + x.code, x.value || ''))}</span></li>`).join('')
+			+ I.html`</ul><div class="ibx-origin__report"><b>${t('InboxSpoofReportSays')}</b>${I.raw(reportHtml)}</div></details></div></div>`;
+	}
+
+	/**
+	 * Report of a mail signed by our domain that no sending here remembers (1.165.0): maybe a stolen password, unless
+	 * a tool of ours signs too; the managers of the mailboxes may declare that tool from here
+	 * @param {object} origin Origin computed by the server
+	 */
+	function untrackedBanner(origin) {
+		const can = I.ctx('INBOX_RIGHT_ACCOUNT_ADMIN', false) && origin.selector;
+		return banner('warning', 'warning', I.html`<b>${t('InboxUntrackedTitle')}</b> ${t('InboxUntrackedText')}`
+			+ (can ? I.html` <button type="button" class="ibx-linkbtn ibx-js-knowntool" data-selector="${origin.selector}">${t('InboxUntrackedKnownTool')}</button>` : ''));
+	}
+
+	/** « One of our sending tools »: the signature « domain:selector » added to the setting, after a confirmation */
+	async function declareKnownTool(selector, m) {
+		if (!(await I.confirmDialog({ title: t('InboxUntrackedKnownTool'), text: t('InboxUntrackedKnownToolConfirm', selector), confirm: t('InboxUntrackedKnownTool') }))) {
+			return;
+		}
+		try {
+			const res = await api('general', 'get');
+			const list = String((res.settings || {}).INBOX_KNOWN_DKIM_SELECTORS || '').split(',').map(x => x.trim()).filter(Boolean);
+			if (!list.includes(selector)) {
+				list.push(selector);
+			}
+			await post('general', 'set', { name: 'INBOX_KNOWN_DKIM_SELECTORS', value: list.join(', ') });
+		} catch (err) {
+			toast(err.message, { error: true });
+			return;
+		}
+		toast(t('InboxUntrackedKnownToolDone', selector));
+		if (S.openId === m.id) {
+			openMail(m.id, true);
+		}
+	}
+
+	/**
+	 * Bar of a mail attached, outside its frame (1.165.0): always there, as the head of an attached mail is written by
+	 * whoever made it. Grey alone; orange when it presents itself as us or a recognized organisation; red for a
+	 * lookalike or the copy of a mail written in our name.
+	 * @param {object} a Attachment (kind mail)
+	 */
+	function innerBar(a) {
+		const inner = a.inner || {};
+		const level = ['warning', 'danger'].includes(inner.level) ? inner.level : 'muted';
+		let lead = '';
+		if (inner.spoofed) {
+			lead = I.html`<b>${t('InboxInnerSpoofedTitle')}</b> ${t('InboxSpoofAdvice')}`;
+		} else if (inner.lookalike) {
+			lead = I.html`<b>${t('InboxInnerLookalike', inner.lookalike.host, inner.lookalike.own ? inner.lookalike.domain : inner.lookalike.label)}</b>`;
+		} else if (level === 'warning' && inner.pretends) {
+			lead = I.html`<b>${t('InboxInnerPretends', inner.pretends)}</b>`;
+		}
+		return '<div class="ibx-viewer__pad ibx-viewer__inner">' + banner(level, level === 'danger' ? 'spoof' : (level === 'warning' ? 'warning' : 'info'),
+			(lead ? lead + '<br>' : '') + I.html`<span class="ibx-viewer__innernote">${t('InboxInnerNotVerified')}</span>`) + '</div>';
+	}
+
 	/** B2: a display name that names our company or one of our mailboxes, from an outside address */
 	function imitatesUs(m) {
 		const name = (m.from.name || '').toLowerCase();
@@ -9837,6 +9918,7 @@
 		}
 		// Delivery report <-> mail sent (1.25.0)
 		$$('.ibx-js-bouncego', pane).forEach(b => b.addEventListener('click', () => Dolibarr.executeHook('inbox:mail:goto', { folder: +b.dataset.folder, mail: +b.dataset.mail })));
+		$$('.ibx-js-knowntool', pane).forEach(b => b.addEventListener('click', () => declareKnownTool(b.dataset.selector, m)));
 		$$('.ibx-js-threadjoin', pane).forEach(b => b.addEventListener('click', () => threadJoin(+b.dataset.mail)));
 		const unsub = $('.ibx-js-unsubscribe', pane);
 		if (unsub) {
@@ -10090,33 +10172,7 @@
 				e.preventDefault();
 				return;
 			}
-			const shown = (a.textContent || '').trim();
-			const real = hostOf(href);
-			const claimed = hostOf(/^[a-z]+:\/\//i.test(shown) ? shown : (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(shown) ? 'http://' + shown : ''));
-			// Recognized domains (1.59.0): a lookalike of a recognized domain is asked first
-			const verdicts = m.link_hosts || {};
-			const vReal = verdicts[real];
-			if (vReal && vReal.t === 'lookalike') {
-				e.preventDefault();
-				dialog({
-					title: t('InboxLookalikeLinkTitle'),
-					body: '<div class="ibx-notice ibx-notice--warning">' + ic('spoof') + '<div class="ibx-notice__text">' + (vReal.own ? th('InboxLookalikeOwnLink', vReal.domain, real) : th('InboxLookalikeLink', vReal.domain, vReal.label, real)) + '</div></div>'
-						+ '<p class="ibx-muted ibx-breakall">' + esc(href) + '</p>',
-					actions: [{ label: t('InboxOpenAnyway'), run: () => window.open(href, '_blank', 'noopener,noreferrer') }],
-				});
-				return;
-			}
-			const vClaimed = verdicts[claimed];
-			const sameOrganisation = vReal && vClaimed && vReal.t === 'trusted' && vClaimed.t === 'trusted' && vReal.label === vClaimed.label;
-			if (real && claimed && !sameSite(real, claimed) && !sameOrganisation) {
-				e.preventDefault();
-				dialog({
-					title: t('InboxLinkWarningTitle'),
-					body: '<div class="ibx-notice ibx-notice--warning">' + ic('warning') + '<div class="ibx-notice__text">' + th('InboxLinkWarning', claimed, real) + '</div></div>'
-						+ '<p class="ibx-muted ibx-breakall">' + esc(href) + '</p>',
-					actions: [{ label: t('InboxOpenAnyway'), run: () => window.open(href, '_blank', 'noopener,noreferrer') }],
-				});
-			}
+			linkCheck(e, a, href, m);
 		});
 		doc.addEventListener('wheel', e => {
 			if (e.ctrlKey) {
@@ -10133,20 +10189,68 @@
 			closeMenu();
 		});
 		doc.addEventListener('wheel', activity, { passive: true });
-		// Real address of a link at hover and focus (1.59.0): a bar of inbox outside the mail (the HTML of a mail cannot
-		// draw over it), with the recognized domain or the lookalike; on a phone, at a long press
+		linkBarEvents(doc, frame, m, {});
+	}
+
+	/**
+	 * Checks of a click on a web link of a mail (1.59.0): a lookalike of a recognized domain, or a text that shows
+	 * another site than the real address, asked first. Shared by the reading pane and the viewer of an attached mail.
+	 * @param {MouseEvent} e Click
+	 * @param {HTMLAnchorElement} a Link
+	 * @param {string} href Its address
+	 * @param {object} m Verdicts holder ({ link_hosts })
+	 */
+	function linkCheck(e, a, href, m) {
+		const shown = (a.textContent || '').trim();
+		const real = hostOf(href);
+		const claimed = hostOf(/^[a-z]+:\/\//i.test(shown) ? shown : (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+(\/|$)/i.test(shown) ? 'http://' + shown : ''));
+		// Recognized domains (1.59.0): a lookalike of a recognized domain is asked first
+		const verdicts = m.link_hosts || {};
+		const vReal = verdicts[real];
+		if (vReal && vReal.t === 'lookalike') {
+			e.preventDefault();
+			dialog({
+				title: t('InboxLookalikeLinkTitle'),
+				body: '<div class="ibx-notice ibx-notice--warning">' + ic('spoof') + '<div class="ibx-notice__text">' + (vReal.own ? th('InboxLookalikeOwnLink', vReal.domain, real) : th('InboxLookalikeLink', vReal.domain, vReal.label, real)) + '</div></div>'
+					+ '<p class="ibx-muted ibx-breakall">' + esc(href) + '</p>',
+				actions: [{ label: t('InboxOpenAnyway'), run: () => window.open(href, '_blank', 'noopener,noreferrer') }],
+			});
+			return;
+		}
+		const vClaimed = verdicts[claimed];
+		const sameOrganisation = vReal && vClaimed && vReal.t === 'trusted' && vClaimed.t === 'trusted' && vReal.label === vClaimed.label;
+		if (real && claimed && !sameSite(real, claimed) && !sameOrganisation) {
+			e.preventDefault();
+			dialog({
+				title: t('InboxLinkWarningTitle'),
+				body: '<div class="ibx-notice ibx-notice--warning">' + ic('warning') + '<div class="ibx-notice__text">' + th('InboxLinkWarning', claimed, real) + '</div></div>'
+					+ '<p class="ibx-muted ibx-breakall">' + esc(href) + '</p>',
+				actions: [{ label: t('InboxOpenAnyway'), run: () => window.open(href, '_blank', 'noopener,noreferrer') }],
+			});
+		}
+	}
+
+	/**
+	 * Real address of a link at hover and focus (1.59.0): a bar of inbox outside the mail (the HTML of a mail cannot
+	 * draw over it), with the recognized domain or the lookalike; on a phone, at a long press
+	 * @param {Document} doc Document of the frame
+	 * @param {HTMLIFrameElement} frame Frame
+	 * @param {object} m Verdicts holder ({ link_hosts })
+	 * @param {object} opts { neutral, inner } passed to linkBar
+	 */
+	function linkBarEvents(doc, frame, m, opts) {
 		const linkOf = target => (target && target.closest ? target.closest('a[href]') : null);
-		doc.addEventListener('mouseover', e => linkBar(frame, m, linkOf(e.target)));
-		doc.addEventListener('focusin', e => linkBar(frame, m, linkOf(e.target)));
-		doc.documentElement.addEventListener('mouseleave', () => linkBar(frame, m, null));
+		doc.addEventListener('mouseover', e => linkBar(frame, m, linkOf(e.target), opts));
+		doc.addEventListener('focusin', e => linkBar(frame, m, linkOf(e.target), opts));
+		doc.documentElement.addEventListener('mouseleave', () => linkBar(frame, m, null, opts));
 		let press = 0;
 		doc.addEventListener('touchstart', e => {
 			const a = linkOf(e.target);
 			clearTimeout(press);
 			if (a) {
 				press = setTimeout(() => {
-					linkBar(frame, m, a);
-					press = setTimeout(() => linkBar(frame, m, null), 4000);
+					linkBar(frame, m, a, opts);
+					press = setTimeout(() => linkBar(frame, m, null, opts), 4000);
 				}, 450);
 			}
 		}, { passive: true });
@@ -10154,10 +10258,52 @@
 	}
 
 	/**
+	 * An address of ours carried by a link to a site of elsewhere (1.165.0), the way of the fake login pages
+	 * (« ?email=contact@… »): looked for in the query and the fragment, as written, URL decoded, or in base64.
+	 * @param {URL} url Address of the link
+	 * @returns {string} The address found, '' if none
+	 */
+	function addressCarried(url) {
+		const domains = new Set(S.accounts.map(x => String(x.email || '').toLowerCase().split('@')[1]).filter(Boolean));
+		if (!domains.size) {
+			return '';
+		}
+		const host = url.hostname.toLowerCase();
+		for (const d of domains) {
+			if (host === d || host.endsWith('.' + d)) {
+				return '';
+			}
+		}
+		const texts = [url.search + ' ' + url.hash];
+		try {
+			texts.push(decodeURIComponent(texts[0]));
+		} catch (e) {
+			// Not decodable: the text as written is enough
+		}
+		(texts[0].match(/[A-Za-z0-9+/_-]{12,}={0,2}/g) || []).slice(0, 20).forEach(chunk => {
+			try {
+				texts.push(atob(chunk.replace(/-/g, '+').replace(/_/g, '/')));
+			} catch (e) {
+				// Not base64
+			}
+		});
+		for (const text of texts) {
+			for (const found of (text.match(/[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,253}\.[a-z]{2,24}/gi) || [])) {
+				const d = found.toLowerCase().split('@')[1];
+				if (domains.has(d)) {
+					return found.toLowerCase();
+				}
+			}
+		}
+		return '';
+	}
+
+	/**
 	 * Bar of the link under the pointer (1.59.0), in the reading pane outside the frame of the mail: host in bold,
 	 * path cut, the organisation of a recognized domain or the warning of a lookalike. Null link: hidden.
 	 */
-	function linkBar(frame, m, a) {
+	function linkBar(frame, m, a, opts) {
+		opts = opts || {};
 		const host = frame.closest('.ibx-pane--read') || frame.closest('dialog') || document.body;
 		let bar = host.querySelector(':scope > .ibx-linkbar');
 		if (!a) {
@@ -10173,10 +10319,17 @@
 			bar.setAttribute('aria-live', 'polite');
 			host.appendChild(bar);
 		}
-		const href = a.getAttribute('href') || '';
+		// A link disabled (1.165.0) keeps its real address aside, still shown here
+		const href = a.getAttribute('data-ibx-href') || a.getAttribute('href') || '';
 		let html = '';
 		if (/^(mailto|tel):/i.test(href)) {
-			html = '<b>' + esc(decodeURIComponent(href.replace(/^[a-z]+:/i, '').split('?')[0])) + '</b>';
+			let to = href.replace(/^[a-z]+:/i, '').split('?')[0];
+			try {
+				to = decodeURIComponent(to);
+			} catch (e) {
+				// Shown as written
+			}
+			html = '<b>' + esc(to) + '</b>' + (opts.neutral ? I.html`<span class="ibx-linkbar__warn">${I.raw(ic('block'))} ${t('InboxLinkNeutralizedShort')}</span>` : '');
 		} else if (/^https?:\/\//i.test(href)) {
 			let url = null;
 			try {
@@ -10194,6 +10347,15 @@
 				html += '<span class="ibx-linkbar__ok">' + ic('trusted') + ' ' + esc(v.label) + '</span>';
 			} else if (v && v.t === 'lookalike') {
 				html += '<span class="ibx-linkbar__warn">' + ic('warning') + ' ' + (v.own ? th('InboxLookalikeOwnShort', v.domain) : th('InboxLookalikeShort', v.label)) + '</span>';
+			}
+			// Mail attached (1.165.0): a link that carries an address of ours to a site of elsewhere; the links of the
+			// copy of a mail written in our name do not open
+			const carried = opts.inner && !(v && v.t === 'trusted') ? addressCarried(url) : '';
+			if (carried) {
+				html += I.html`<span class="ibx-linkbar__warn">${I.raw(ic('warning'))} ${t('InboxLinkSendsAddress', carried, url.hostname)}</span>`;
+			}
+			if (opts.neutral) {
+				html += I.html`<span class="ibx-linkbar__warn">${I.raw(ic('block'))} ${t('InboxLinkNeutralized', url.hostname)}</span>`;
 			}
 		} else {
 			bar.hidden = true;
@@ -10294,12 +10456,14 @@
 	}
 
 	/**
-	 * Clicks on the links of a mail shown elsewhere than the reading pane (an answer sent, a mail attached): the rules
-	 * of the reading, without its warnings on the domains (no verdicts there). A mailto: written in inbox, web and phone
-	 * addresses only, anything else refused (javascript:, data:, file:...)
+	 * Clicks on the links of a mail shown elsewhere than the reading pane (an answer sent, a mail attached): a mailto:
+	 * written in inbox, web and phone addresses only, anything else refused (javascript:, data:, file:...). A mail
+	 * attached (1.165.0) brings its own verdicts: the checks of the reading and the bar of the links apply, and the copy
+	 * of a mail written in our name has its links disabled.
 	 * @param {HTMLIFrameElement} frame Frame of body.php
+	 * @param {object} [inner] Description of the attached mail given by the server (link_hosts, spoofed)
 	 */
-	function guardFrameLinks(frame) {
+	function guardFrameLinks(frame, inner) {
 		frame.addEventListener('load', () => {
 			let doc;
 			try {
@@ -10310,12 +10474,30 @@
 			if (!doc) {
 				return;
 			}
+			// A mail attached (1.165.0): its own verdicts of links; the copy of a mail written in our name never lets a
+			// link go, its real address stays readable in the bar
+			const m = { link_hosts: inner ? inner.link_hosts || {} : {} };
+			const neutral = !!(inner && inner.spoofed);
+			if (neutral) {
+				// The address leaves the link itself: neither a middle click nor « Open in a new tab » can follow it
+				doc.querySelectorAll('a[href]').forEach(a => {
+					a.setAttribute('data-ibx-href', a.getAttribute('href') || '');
+					a.setAttribute('href', '#');
+					a.removeAttribute('target');
+				});
+			}
 			doc.addEventListener('click', e => {
 				const a = e.target.closest ? e.target.closest('a[href]') : null;
 				if (!a) {
 					return;
 				}
 				const href = a.getAttribute('href') || '';
+				if (neutral) {
+					// Even a link added after the load: never followed
+					e.preventDefault();
+					linkBar(frame, m, a, { neutral: true, inner: true });
+					return;
+				}
 				if (/^mailto:/i.test(href)) {
 					if (I.ctx('INBOX_CAN_SEND', false) && I.composeMailto) {
 						e.preventDefault();
@@ -10325,8 +10507,15 @@
 				}
 				if (!SAFE_LINK.test(href)) {
 					e.preventDefault();
+					return;
+				}
+				if (inner) {
+					linkCheck(e, a, href, m);
 				}
 			});
+			if (inner) {
+				linkBarEvents(doc, frame, m, { neutral, inner: true });
+			}
 		});
 	}
 
@@ -11115,10 +11304,12 @@
 				img.style.transform = 'scale(' + scale + ')';
 			}, { passive: false });
 		} else if (a.kind === 'mail' && !m.compose) {
-			body.innerHTML = top + '<iframe class="ibx-viewer__frame ibx-viewer__frame--mail" title="' + esc(a.name) + '" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="'
+			// The bar outside the frame says the head is unverified, graded by what the server saw (1.165.0)
+			body.innerHTML = top + innerBar(a) + '<iframe class="ibx-viewer__frame ibx-viewer__frame--mail" title="' + esc(a.name) + '" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer" src="'
 				+ I.ctx('INBOX_AJAX_URL', '') + 'body.php?id=' + m.id + '&part=' + a.part + '"></iframe>';
-			// A mail attached comes from outside: its links follow the rules of the reading
-			guardFrameLinks($('.ibx-viewer__frame--mail', body));
+			// A mail attached comes from outside: its links follow the rules of the reading, with its own verdicts;
+			// the copy of a mail written in our name has its links disabled
+			guardFrameLinks($('.ibx-viewer__frame--mail', body), a.inner || {});
 		} else if (a.kind === 'text' || a.kind === 'csv') {
 			try {
 				const res = await attApi(m, a.part, 'text', force);

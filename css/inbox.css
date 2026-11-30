@@ -572,6 +572,25 @@ html.ibx-html--app, html.ibx-html--app body { overflow: hidden; }
 .ibx-banner--warning > .ibx-icon { color: var(--ibx-warning); }
 .ibx-banner--danger { color: var(--ibx-danger); background: var(--ibx-danger-soft); border-color: var(--ibx-danger); font-weight: 600; }
 .ibx-banner--info { background: var(--ibx-info-soft); border-color: transparent; }
+/* Muted (1.165.0): a fact always said, never an alert (the head of a mail attached is unverified) */
+.ibx-banner--muted { color: var(--ibx-text-muted); background: var(--ibx-bg-sunken); border-color: var(--ibx-border); font-size: var(--ibx-fs-sm); }
+
+/* Report of a mail written in our name (1.165.0): only the title in red, the advice readable on the red background */
+.ibx-origin.ibx-banner--danger { color: var(--ibx-text); font-weight: 400; }
+.ibx-origin > .ibx-icon { align-self: flex-start; margin-top: 0.2rem; color: var(--ibx-danger); }
+.ibx-origin p { margin: 0 0 var(--ibx-s1); }
+.ibx-origin__title b { color: var(--ibx-danger); }
+.ibx-origin__why > summary { cursor: pointer; font-weight: 600; }
+.ibx-origin__signals { display: grid; gap: var(--ibx-s1); padding: 0; margin: var(--ibx-s2) 0; list-style: none; }
+.ibx-origin__signals > li { display: flex; align-items: flex-start; gap: var(--ibx-s2); overflow-wrap: anywhere; }
+.ibx-origin__signals .ibx-icon { flex: none; margin-top: 0.125rem; }
+.ibx-origin__report { padding-top: var(--ibx-s2); border-top: 1px solid color-mix(in srgb, var(--ibx-danger) 30%, transparent); }
+.ibx-origin__report .ibx-bounce__line { margin-top: var(--ibx-s1); }
+/* Bar of a mail attached: right above its frame */
+.ibx-viewer__inner { padding-bottom: 0; }
+.ibx-viewer__inner .ibx-banner { margin: 0; }
+.ibx-viewer__inner .ibx-banner--danger, .ibx-viewer__inner .ibx-banner--warning { font-weight: 400; }
+.ibx-viewer__innernote { font-size: var(--ibx-fs-sm); }
 
 /* Dolibarr banner */
 .ibx-dolibanner { margin: var(--ibx-s3) 0 0; border: 1px solid var(--ibx-border); border-radius: var(--ibx-radius); background: var(--ibx-bg-pane); }
@@ -2777,6 +2796,9 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-linkbar { position: absolute; left: var(--ibx-s2); bottom: var(--ibx-s2); z-index: 30; display: flex; align-items: center; gap: var(--ibx-s2);
 	max-width: calc(100% - 2 * var(--ibx-s2)); padding: .2rem var(--ibx-s2); font-size: var(--ibx-fs-sm); color: var(--ibx-text); background: var(--ibx-bg);
 	border: 1px solid var(--ibx-border-strong); border-radius: var(--ibx-radius-sm); box-shadow: var(--ibx-shadow-float); pointer-events: none; }
+/* Several warnings (1.165.0: address carried, link disabled) go to the line instead of leaving the narrow viewer */
+.ibx-linkbar { flex-wrap: wrap; }
+.ibx-linkbar > .ibx-linkbar__warn { flex: 0 1 auto; min-width: 0; }
 .ibx-linkbar--fixed { position: fixed; }
 .ibx-linkbar[hidden] { display: none; }
 .ibx-linkbar__url { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -4004,6 +4004,8 @@ InboxDocTitle_views = Views: the mailboxes each one gathers
 InboxDocDesc_views = Common list of the views, own list of a view, Assigned to me always on every mailbox; the Spams view
 InboxDocTitle_remote_pictures = Remote pictures: blocked, shown, always shown
 InboxDocDesc_remote_pictures = Show on a click, always for a sender, a domain or a host of pictures, the pictures of our own domains
+InboxDocTitle_spoofed_reports = Delivery reports of a mail written in our name, attached mails
+InboxDocDesc_spoofed_reports = Where the mail of a delivery report probably came from, the signature of our domain checked, attached mails never shown as proven
 
 # Overview of a mail (1.153.0), taken from the module InboxInsight of Max (Air MKG)
 InboxOverview = Overview
@@ -4355,3 +4357,32 @@ InboxCreateKeptToast = Button kept in this mailbox
 InboxCreateUnkeptToast = The removal applies again
 InboxLogCreateKeep = Button « %s » kept although a module removes it
 InboxLogCreateUnkeep = Button « %s »: the removal of a module applies again
+
+# Report of a mail written in our name, mails attached unverified (1.165.0)
+InboxSpoofTitle = This report is about a mail that was probably not sent by you.
+InboxSpoofText = Someone wrote your address (%s) as the sender of a mail sent from another server. The recipient's server refused it, which is why you get this report.
+InboxSpoofAdvice = Your mailbox is not necessarily hacked. But the attached copy is the fraudulent mail: do not click anything in it and do not reply.
+InboxSpoofWhy = Why we think so
+InboxSpoofSig_no_trace = No trace of this mail being sent here (Inbox, Dolibarr). An external sending tool is not visible here.
+InboxSpoofSig_own_server_refused = Your own server refused this mail (recipient %s).
+InboxSpoofSig_auth_refused = The refusal mentions the authentication check ([[spf:SPF]], [[dkim:DKIM]] or [[dmarc:DMARC]]): « %s ». This check verifies that the mail leaves from a server allowed for your domain.
+InboxSpoofSig_no_own_dkim = The copy does not carry the [[dkim:DKIM]] signature of your domain.
+InboxSpoofSig_bad_own_dkim = The copy carries a [[dkim:DKIM]] signature of your domain that does not verify.
+InboxSpoofSig_foreign_origin = The mail was submitted on %s, which is not one of your servers.
+InboxSpoofReportSays = What the report says
+InboxUntrackedTitle = This mail carries the signature of your domain, but no sending here kept a trace of it.
+InboxUntrackedText = If nobody in your company uses another sending tool (online shop, newsletter, business software), a password or a server may have been misused. Tell the administrator.
+InboxUntrackedKnownTool = This is one of our sending tools
+InboxUntrackedKnownToolConfirm = The reports of the mails signed by %s will no longer be told as left from you without a trace. Do it only if this sending tool is really yours. It can be changed in Settings > Anti-spam.
+InboxUntrackedKnownToolDone = Sending tool declared: %s
+InboxAttSpoofedCopy = Copy of the fraudulent mail: do not click anything
+InboxInnerNotVerified = Attached mail: the sender, recipients and date are written by whoever made this mail. Nothing here verifies them.
+InboxInnerSpoofedTitle = Copy of the refused fraudulent mail.
+InboxInnerPretends = Presents itself as %s: an attached mail never proves its sender.
+InboxInnerLookalike = The sender %s imitates %s: an attached mail never proves its sender.
+InboxInnerHeadCaption = According to the attached mail (not verified)
+InboxLinkNeutralized = Link disabled: copy of a fraudulent mail. It leads to %s.
+InboxLinkNeutralizedShort = Link disabled: copy of a fraudulent mail
+InboxLinkSendsAddress = This link sends the address %s to %s: this is how fake login pages work.
+InboxKnownDkimSelectors = Sending tools signed with your domain
+InboxKnownDkimSelectorsHelp = DKIM signatures of your domain made by another sending tool of yours (shop, newsletter), written domain:selector, separated by commas. A delivery report of a mail they sign is no longer told « left from you without a trace ».

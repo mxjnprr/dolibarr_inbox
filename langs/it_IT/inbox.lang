@@ -4004,6 +4004,8 @@ InboxDocTitle_views = Viste: le caselle riunite da ognuna
 InboxDocDesc_views = Elenco comune delle viste, elenco proprio di una vista, Assegnati a me sempre su tutte le caselle; la vista Spam
 InboxDocTitle_remote_pictures = Immagini remote: bloccate, mostrate, sempre mostrate
 InboxDocDesc_remote_pictures = Mostrare con un clic, sempre per un mittente, un dominio o un host di immagini, le immagini dei nostri domini
+InboxDocTitle_spoofed_reports = Rapporti di mancato recapito di una mail scritta a nostro nome, mail allegate
+InboxDocDesc_spoofed_reports = Da dove viene probabilmente la mail di un rapporto di mancato recapito, la firma del nostro dominio verificata, le mail allegate mai mostrate come provate
 
 # Panoramica di una mail (1.153.0), ripresa dal modulo InboxInsight di Max (Air MKG)
 InboxOverview = Panoramica
@@ -4355,3 +4357,32 @@ InboxCreateKeptToast = Pulsante mantenuto in questa casella
 InboxCreateUnkeptToast = La rimozione si applica di nuovo
 InboxLogCreateKeep = Pulsante « %s » mantenuto nonostante la rimozione di un modulo
 InboxLogCreateUnkeep = Pulsante « %s »: la rimozione di un modulo si applica di nuovo
+
+# Report of a mail written in our name, mails attached unverified (1.165.0)
+InboxSpoofTitle = Questo rapporto riguarda una mail che probabilmente non è stata inviata da voi.
+InboxSpoofText = Qualcuno ha scritto il vostro indirizzo (%s) come mittente di una mail inviata da un altro server. Il server del destinatario l'ha rifiutata, ed è per questo che ricevete questo rapporto.
+InboxSpoofAdvice = La vostra casella non è necessariamente violata. Ma la copia allegata è la mail fraudolenta: non cliccate su nulla e non rispondete.
+InboxSpoofWhy = Perché lo pensiamo
+InboxSpoofSig_no_trace = Nessuna traccia dell'invio di questa mail qui (Inbox, Dolibarr). Uno strumento di invio esterno non è visibile qui.
+InboxSpoofSig_own_server_refused = Il vostro server ha rifiutato questa mail (destinatario %s).
+InboxSpoofSig_auth_refused = Il rifiuto cita il controllo di autenticazione ([[spf:SPF]], [[dkim:DKIM]] o [[dmarc:DMARC]]): « %s ». Questo controllo verifica che la mail parta da un server autorizzato per il vostro dominio.
+InboxSpoofSig_no_own_dkim = La copia non porta la firma [[dkim:DKIM]] del vostro dominio.
+InboxSpoofSig_bad_own_dkim = La copia porta una firma [[dkim:DKIM]] del vostro dominio che non si verifica.
+InboxSpoofSig_foreign_origin = La mail è stata consegnata a %s, che non è uno dei vostri server.
+InboxSpoofReportSays = Cosa dice il rapporto
+InboxUntrackedTitle = Questa mail porta la firma del vostro dominio, ma nessun invio qui ne conserva traccia.
+InboxUntrackedText = Se nessuno da voi usa un altro strumento di invio (negozio online, newsletter, software gestionale), una password o un server potrebbero essere stati sottratti. Avvisate l'amministratore.
+InboxUntrackedKnownTool = È un nostro strumento di invio
+InboxUntrackedKnownToolConfirm = I rapporti delle mail firmate da %s non saranno più segnalati come partiti da voi senza traccia. Fatelo solo se questo strumento di invio è davvero vostro. Modificabile in Impostazioni > Anti-spam.
+InboxUntrackedKnownToolDone = Strumento di invio dichiarato: %s
+InboxAttSpoofedCopy = Copia della mail fraudolenta: non cliccate su nulla
+InboxInnerNotVerified = Mail allegata: il mittente, i destinatari e la data sono scritti da chi ha creato questa mail. Nulla qui li verifica.
+InboxInnerSpoofedTitle = Copia della mail fraudolenta rifiutata.
+InboxInnerPretends = Si presenta come %s: una mail allegata non prova mai il suo mittente.
+InboxInnerLookalike = Il mittente %s imita %s: una mail allegata non prova mai il suo mittente.
+InboxInnerHeadCaption = Secondo la mail allegata (non verificato)
+InboxLinkNeutralized = Link disattivato: copia di una mail fraudolenta. Porta a %s.
+InboxLinkNeutralizedShort = Link disattivato: copia di una mail fraudolenta
+InboxLinkSendsAddress = Questo link trasmette l'indirizzo %s a %s: è il metodo delle false pagine di accesso.
+InboxKnownDkimSelectors = Strumenti di invio firmati con il vostro dominio
+InboxKnownDkimSelectorsHelp = Firme DKIM del vostro dominio apposte da un altro vostro strumento di invio (negozio, newsletter), nella forma dominio:selettore, separate da virgole. Un rapporto di mancato recapito di una mail da loro firmata non è più segnalato come « partita da voi senza traccia ».

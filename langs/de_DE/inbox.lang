@@ -4004,6 +4004,8 @@ InboxDocTitle_views = Ansichten: die Postfächer jeder Ansicht
 InboxDocDesc_views = Gemeinsame Liste der Ansichten, eigene Liste einer Ansicht, Mir zugewiesen immer über alle Postfächer; die Ansicht Spam
 InboxDocTitle_remote_pictures = Externe Bilder: blockiert, angezeigt, immer angezeigt
 InboxDocDesc_remote_pictures = Per Klick anzeigen, immer für einen Absender, eine Domain oder einen Bild-Host, die Bilder unserer eigenen Domains
+InboxDocTitle_spoofed_reports = Unzustellbarkeitsberichte einer in unserem Namen geschriebenen Mail, angehängte Mails
+InboxDocDesc_spoofed_reports = Woher die Mail eines Unzustellbarkeitsberichts wahrscheinlich stammt, die Signatur unserer Domain geprüft, angehängte Mails nie als bewiesen gezeigt
 
 # Überblick über eine Mail (1.153.0), übernommen aus dem Modul InboxInsight von Max (Air MKG)
 InboxOverview = Überblick
@@ -4355,3 +4357,32 @@ InboxCreateKeptToast = Schaltfläche in diesem Postfach behalten
 InboxCreateUnkeptToast = Das Entfernen gilt wieder
 InboxLogCreateKeep = Schaltfläche « %s » trotz Entfernung durch ein Modul behalten
 InboxLogCreateUnkeep = Schaltfläche « %s »: die Entfernung durch ein Modul gilt wieder
+
+# Report of a mail written in our name, mails attached unverified (1.165.0)
+InboxSpoofTitle = Dieser Bericht betrifft eine Mail, die wahrscheinlich nicht von Ihnen gesendet wurde.
+InboxSpoofText = Jemand hat Ihre Adresse (%s) als Absender einer Mail eingetragen, die von einem anderen Server gesendet wurde. Der Server des Empfängers hat sie abgelehnt, deshalb erhalten Sie diesen Bericht.
+InboxSpoofAdvice = Ihr Postfach ist nicht unbedingt gehackt. Aber die angehängte Kopie ist die betrügerische Mail: Klicken Sie darin auf nichts und antworten Sie nicht.
+InboxSpoofWhy = Warum wir das denken
+InboxSpoofSig_no_trace = Keine Spur vom Versand dieser Mail hier (Inbox, Dolibarr). Ein externes Versandwerkzeug ist hier nicht sichtbar.
+InboxSpoofSig_own_server_refused = Ihr eigener Server hat diese Mail abgelehnt (Empfänger %s).
+InboxSpoofSig_auth_refused = Die Ablehnung nennt die Authentifizierungsprüfung ([[spf:SPF]], [[dkim:DKIM]] oder [[dmarc:DMARC]]): « %s ». Diese Prüfung stellt sicher, dass die Mail von einem für Ihre Domain zugelassenen Server kommt.
+InboxSpoofSig_no_own_dkim = Die Kopie trägt nicht die [[dkim:DKIM]]-Signatur Ihrer Domain.
+InboxSpoofSig_bad_own_dkim = Die Kopie trägt eine [[dkim:DKIM]]-Signatur Ihrer Domain, die sich nicht prüfen lässt.
+InboxSpoofSig_foreign_origin = Die Mail wurde auf %s eingeliefert, das keiner Ihrer Server ist.
+InboxSpoofReportSays = Was der Bericht sagt
+InboxUntrackedTitle = Diese Mail trägt die Signatur Ihrer Domain, aber kein Versand hier hat eine Spur davon.
+InboxUntrackedText = Wenn bei Ihnen niemand ein anderes Versandwerkzeug nutzt (Onlineshop, Newsletter, Branchensoftware), könnte ein Passwort oder ein Server missbraucht worden sein. Informieren Sie den Administrator.
+InboxUntrackedKnownTool = Das ist eines unserer Versandwerkzeuge
+InboxUntrackedKnownToolConfirm = Berichte zu Mails, die von %s signiert sind, werden nicht mehr als ohne Spur von Ihnen versendet gemeldet. Nur tun, wenn dieses Versandwerkzeug wirklich Ihres ist. Änderbar unter Einstellungen > Anti-Spam.
+InboxUntrackedKnownToolDone = Versandwerkzeug eingetragen: %s
+InboxAttSpoofedCopy = Kopie der betrügerischen Mail: auf nichts klicken
+InboxInnerNotVerified = Angehängte Mail: Absender, Empfänger und Datum schreibt, wer diese Mail erstellt hat. Nichts hier prüft sie.
+InboxInnerSpoofedTitle = Kopie der abgelehnten betrügerischen Mail.
+InboxInnerPretends = Gibt sich als %s aus: eine angehängte Mail beweist nie ihren Absender.
+InboxInnerLookalike = Der Absender %s ahmt %s nach: eine angehängte Mail beweist nie ihren Absender.
+InboxInnerHeadCaption = Laut angehängter Mail (nicht geprüft)
+InboxLinkNeutralized = Link deaktiviert: Kopie einer betrügerischen Mail. Er führt zu %s.
+InboxLinkNeutralizedShort = Link deaktiviert: Kopie einer betrügerischen Mail
+InboxLinkSendsAddress = Dieser Link übermittelt die Adresse %s an %s: so arbeiten gefälschte Anmeldeseiten.
+InboxKnownDkimSelectors = Mit Ihrer Domain signierte Versandwerkzeuge
+InboxKnownDkimSelectorsHelp = DKIM-Signaturen Ihrer Domain, die ein anderes Versandwerkzeug von Ihnen setzt (Shop, Newsletter), als domain:selektor, durch Kommas getrennt. Ein Unzustellbarkeitsbericht einer so signierten Mail wird nicht mehr als « ohne Spur von Ihnen versendet » gemeldet.

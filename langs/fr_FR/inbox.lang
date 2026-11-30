@@ -4004,6 +4004,8 @@ InboxDocTitle_views = Vues : les boîtes que chacune réunit
 InboxDocDesc_views = Liste commune des vues, liste propre d'une vue, Affectés à moi toujours sur toutes les boîtes ; la vue Spams
 InboxDocTitle_remote_pictures = Images distantes : bloquées, affichées, toujours affichées
 InboxDocDesc_remote_pictures = Afficher sur un clic, toujours pour un expéditeur, un domaine ou un hôte d'images, les images de nos propres domaines
+InboxDocTitle_spoofed_reports = Rapports de non-remise d'un mail écrit en notre nom, mails joints
+InboxDocDesc_spoofed_reports = D'où vient probablement le mail d'un rapport de non-remise, la signature de notre domaine vérifiée, les mails joints jamais présentés comme prouvés
 
 # Vue d'ensemble d'un mail (1.153.0), reprise du module InboxInsight de Max (Air MKG)
 InboxOverview = Vue d'ensemble
@@ -4355,3 +4357,32 @@ InboxCreateKeptToast = Bouton gardé dans cette boîte
 InboxCreateUnkeptToast = Le retrait s'applique de nouveau
 InboxLogCreateKeep = Bouton « %s » gardé malgré le retrait d'un module
 InboxLogCreateUnkeep = Bouton « %s » : le retrait d'un module s'applique de nouveau
+
+# Report of a mail written in our name, mails attached unverified (1.165.0)
+InboxSpoofTitle = Ce rapport concerne un mail qui n'a probablement pas été envoyé de chez vous.
+InboxSpoofText = Quelqu'un a écrit votre adresse (%s) comme expéditeur d'un mail envoyé depuis un autre serveur. Le serveur du destinataire l'a refusé, et c'est pour ça que vous recevez ce rapport.
+InboxSpoofAdvice = Votre boîte n'est pas forcément piratée. Mais la copie jointe est le mail frauduleux : n'y cliquez sur rien et n'y répondez pas.
+InboxSpoofWhy = Pourquoi on pense ça
+InboxSpoofSig_no_trace = Aucune trace de l'envoi de ce mail ici (Inbox, Dolibarr). Un outil d'envoi externe n'est pas visible ici.
+InboxSpoofSig_own_server_refused = Votre propre serveur a refusé ce mail (destinataire %s).
+InboxSpoofSig_auth_refused = Le refus cite le contrôle d'authentification ([[spf:SPF]], [[dkim:DKIM]] ou [[dmarc:DMARC]]) : « %s ». Ce contrôle vérifie que le mail part d'un serveur autorisé pour votre domaine.
+InboxSpoofSig_no_own_dkim = La copie ne porte pas la signature [[dkim:DKIM]] de votre domaine.
+InboxSpoofSig_bad_own_dkim = La copie porte une signature [[dkim:DKIM]] de votre domaine qui ne se vérifie pas.
+InboxSpoofSig_foreign_origin = Le mail a été déposé sur %s, qui n'est pas un de vos serveurs.
+InboxSpoofReportSays = Ce que dit le rapport
+InboxUntrackedTitle = Ce mail porte la signature de votre domaine, mais aucun envoi n'en garde la trace ici.
+InboxUntrackedText = Si personne chez vous n'utilise un autre outil d'envoi (boutique en ligne, lettre d'information, logiciel métier), un mot de passe ou un serveur a pu être détourné. Prévenez l'administrateur.
+InboxUntrackedKnownTool = C'est un outil d'envoi à nous
+InboxUntrackedKnownToolConfirm = Les rapports des mails signés par %s ne seront plus signalés comme partis de chez vous sans trace. À faire seulement si cet outil d'envoi est bien le vôtre. Modifiable dans Réglages > Anti-spam.
+InboxUntrackedKnownToolDone = Outil d'envoi déclaré : %s
+InboxAttSpoofedCopy = Copie du mail frauduleux : ne cliquez sur rien
+InboxInnerNotVerified = Mail joint : l'expéditeur, les destinataires et la date sont écrits par celui qui a fabriqué ce mail. Rien ici ne les vérifie.
+InboxInnerSpoofedTitle = Copie du mail frauduleux refusé.
+InboxInnerPretends = Se présente comme %s : un mail joint ne prouve jamais son expéditeur.
+InboxInnerLookalike = L'expéditeur %s imite %s : un mail joint ne prouve jamais son expéditeur.
+InboxInnerHeadCaption = Selon le mail joint (non vérifié)
+InboxLinkNeutralized = Lien neutralisé : copie d'un mail frauduleux. Il mène à %s.
+InboxLinkNeutralizedShort = Lien neutralisé : copie d'un mail frauduleux
+InboxLinkSendsAddress = Ce lien transmet l'adresse %s à %s : c'est le procédé des fausses pages de connexion.
+InboxKnownDkimSelectors = Outils d'envoi signés de votre domaine
+InboxKnownDkimSelectorsHelp = Signatures DKIM de votre domaine posées par un autre outil d'envoi à vous (boutique, lettre d'information), sous la forme domaine:sélecteur, séparées par des virgules. Un rapport de non-remise d'un mail qu'elles signent n'est plus signalé comme « parti de chez vous sans trace ».

@@ -4064,7 +4064,9 @@
 				+ '<div class="ibx-formrow"><span class="ibx-formrow__label">' + th('InboxAntispamServerVerdict') + '</span><div>' + sw('INBOX_SPAM_SERVER_VERDICT', t('InboxAntispamServerVerdict'))
 				+ '<div class="ibx-formrow__help">' + th('InboxAntispamServerVerdictHelp') + '</div>'
 				+ (s.INBOX_AUTH_SERVERS ? '' : '<div class="ibx-formrow__help ibx-formrow__warn">' + ic('warning') + ' ' + th('InboxAntispamServerUnverifiable') + '</div>') + '</div></div>'
-				+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="g-auth">' + th('InboxAuthServers') + '</label><div><input class="ibx-field ibx-field--medium" type="text" id="g-auth" data-name="INBOX_AUTH_SERVERS" autocomplete="off" spellcheck="false" placeholder="mx.example.com" value="' + esc(s.INBOX_AUTH_SERVERS || '') + '"><div class="ibx-formrow__help">' + th('InboxAuthServersHelp') + '</div></div></div></section>'
+				+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="g-auth">' + th('InboxAuthServers') + '</label><div><input class="ibx-field ibx-field--medium" type="text" id="g-auth" data-name="INBOX_AUTH_SERVERS" autocomplete="off" spellcheck="false" placeholder="mx.example.com" value="' + esc(s.INBOX_AUTH_SERVERS || '') + '"><div class="ibx-formrow__help">' + th('InboxAuthServersHelp') + '</div></div></div>'
+				// 1.165.0: sending tools of ours that sign with our domain, declared from a delivery report or here
+				+ '<div class="ibx-formrow"><label class="ibx-formrow__label" for="g-dkimsel">' + th('InboxKnownDkimSelectors') + '</label><div><input class="ibx-field ibx-field--medium" type="text" id="g-dkimsel" data-name="INBOX_KNOWN_DKIM_SELECTORS" autocomplete="off" spellcheck="false" placeholder="example.com:newsletter" value="' + esc(s.INBOX_KNOWN_DKIM_SELECTORS || '') + '"><div class="ibx-formrow__help">' + th('InboxKnownDkimSelectorsHelp') + '</div></div></div></section>'
 				+ rspamdSection(s)
 				+ '</div>';
 		}

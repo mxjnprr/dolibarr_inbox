@@ -91,17 +91,22 @@ if ($part !== '' && $part !== 'main') {
 		inboxBodyFail(422, $langs->transnoentities('InboxMailReadError', ''));
 	}
 	$message = $inner;
+	// Date as written in the mail, with its time zone (1.165.0): a zone far from ours helps to see where it comes from
+	$dateRaw = preg_match('/^Date:[ \t]*([^\r\n]{1,120})/mi', (string) substr((string) $a['content'], 0, 65536), $dm) ? InboxMimeParser::clean(trim($dm[1])) : '';
 	$rows = array(
 		array($langs->transnoentities('InboxFrom'), trim($message->fromName.' <'.$message->fromEmail.'>')),
 		array($langs->transnoentities('InboxTo'), implode(', ', array_map(function ($a) {
 			return trim($a['name'].' <'.$a['email'].'>');
 		}, $message->to))),
-		array($langs->transnoentities('InboxDate'), $message->date ? dol_print_date($message->date, 'dayhour', 'tzuser') : ''),
+		array($langs->transnoentities('InboxDate'), ($message->date ? dol_print_date($message->date, 'dayhour', 'tzuser') : '').($dateRaw !== '' ? '  ('.$dateRaw.')' : '')),
 		array($langs->transnoentities('InboxSubject'), $message->subject),
 	);
-	$intro = '<table style="border-collapse:collapse;margin:0 0 12px;font-size:13px;color:#444">';
+	// Written by whoever made the attached mail (1.165.0): grey, never bold, under a caption that says so, so that it
+	// never looks like the head of a mail received. The bar of the viewer, outside this frame, is the reference.
+	$intro = '<table style="border-collapse:collapse;margin:0 0 12px;font-size:13px;color:#6b6b6b">'
+		.'<caption style="text-align:left;font-size:12px;font-style:italic;padding:0 0 4px">'.dol_escape_htmltag($langs->transnoentities('InboxInnerHeadCaption')).'</caption>';
 	foreach ($rows as $r) {
-		$intro .= '<tr><th style="text-align:left;padding:1px 12px 1px 0;font-weight:600">'.dol_escape_htmltag($r[0]).'</th><td>'.dol_escape_htmltag($r[1]).'</td></tr>';
+		$intro .= '<tr><th style="text-align:left;padding:1px 12px 1px 0;font-weight:400">'.dol_escape_htmltag($r[0]).'</th><td>'.dol_escape_htmltag($r[1]).'</td></tr>';
 	}
 	$intro .= '</table><hr style="border:0;border-top:1px solid #ddd;margin:0 0 12px">';
 }

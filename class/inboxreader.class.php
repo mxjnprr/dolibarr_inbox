@@ -293,6 +293,9 @@ class InboxReader
 			// Believed on the signature of the site: only its signed headers are, never the subject, text or attachments
 			$requester['signed'] = !empty($found['ok']) && !empty($found['signed']);
 		}
+		// Delivery report (1.25.0) and where its mail came from (1.165.0); the mails attached said unverified
+		$report = $bounce->view($raw, $readable);
+		$this->describeAttachedMails($message, $attachments, $trusted, $report);
 
 		return array(
 			'id' => (int) $this->row->rowid,
@@ -326,7 +329,7 @@ class InboxReader
 			'auth' => $auth,
 			'security' => self::security($raw, $headers, $message),
 			// Delivery report (1.25.0): what happened per recipient and where the mail sent is; a mail sent: its failures
-			'report' => $bounce->view($raw, $readable),
+			'report' => $report,
 			'bounces' => $bounce->forMail($message->messageId, $readable),
 			'sender_check' => $senderCheck,
 			// Bank details in the mail (1.75.0): a lesson with its signals, never « all is fine »
@@ -359,6 +362,95 @@ class InboxReader
 			'read_delay' => (int) $params->get($user, 'read_delay', (int) $this->row->fk_account),
 			'can_flag' => true,
 		);
+	}
+
+	/**
+	 * Mails attached (1.165.0): their sender, recipients and date are written by whoever made them, nothing proves
+	 * them. Each one gets « inner »: who it claims to be (one of our domains, a recognized domain, a lookalike), its
+	 * raw date (with its time zone), the verdicts of its links, and a level for the bar of the viewer: muted always,
+	 * warning when it presents itself as us or a recognized organisation, danger for a lookalike or the copy of a mail
+	 * written in our name (report of a spoofed mail: the copy also gets the warning InboxAttSpoofedCopy).
+	 *
+	 * @param InboxMessage             $message     Mail read
+	 * @param array<int,array<string,mixed>> $attachments Attachments of the reading pane (changed)
+	 * @param InboxTrustedDomain       $trusted     Helper
+	 * @param array<string,mixed>|null $report      Delivery report of the mail, with its origin
+	 * @return void
+	 */
+	protected function describeAttachedMails($message, array &$attachments, InboxTrustedDomain $trusted, $report)
+	{
+		require_once __DIR__.'/inboxdkimverify.class.php';
+		$origin = is_array($report) && isset($report['origin']) ? $report['origin'] : null;
+		$spoofed = $origin && $origin['verdict'] === 'spoofed';
+		$copyId = $origin ? (string) $origin['original'] : '';
+		$sentHere = $origin && in_array('trace', array_column($origin['signals'], 'code'), true);
+		$own = array_values(array_filter($trusted->ownDomains(), function ($d) {
+			return !InboxTrustedDomain::isOpenService($d);
+		}));
+		$refs = null;
+		$done = 0;
+		foreach ($attachments as $k => $a) {
+			$src = $message->attachments[$a['part']] ?? null;
+			if (!$src) {
+				continue;
+			}
+			$mime = strtolower((string) $src['mime']);
+			$isCopyType = (bool) preg_match('#^(message/rfc822|text/rfc822-headers|message/global)#', $mime);
+			if ($spoofed && $isCopyType) {
+				$attachments[$k]['warnings'][] = 'InboxAttSpoofedCopy';
+			}
+			if ($a['kind'] !== 'mail' || $done >= 5 || strlen((string) $src['content']) > 2097152) {
+				continue;
+			}
+			$done++;
+			$ole = InboxMimeParser::kind($src['content']) === 'ole';
+			if ($ole) {
+				require_once __DIR__.'/inboxmsgparser.class.php';
+				$inner = InboxMsgParser::parse($src['content'], 1);
+			} else {
+				$inner = InboxMimeParser::parse($src['content'], 1);
+			}
+			if (!$inner) {
+				continue;
+			}
+			$from = strtolower(trim((string) $inner->fromEmail));
+			$host = InboxTrustedDomain::normalize($from);
+			$isOwn = $host !== '' && strpos($from, '@') !== false && InboxDkimVerify::ofDomains($host, $own);
+			$entry = (!$isOwn && $host !== '') ? $trusted->find($host) : null;
+			$like = null;
+			if (!$isOwn && !$entry && $host !== '') {
+				if ($refs === null) {
+					$refs = array_merge($trusted->fetchAll(), $trusted->ownRefs());
+				}
+				$found = $refs ? InboxTrustedDomain::lookalike($host, $refs, true, $trusted->ownDomains()) : null;
+				if ($found) {
+					$like = array('domain' => $found['entry']['domain'], 'label' => $found['entry']['label'], 'own' => !empty($found['entry']['own']), 'host' => $host);
+				}
+			}
+			$isCopy = $spoofed && $copyId !== '' && trim((string) $inner->messageId, '<> ') === $copyId;
+			$ours = $sentHere && $copyId !== '' && trim((string) $inner->messageId, '<> ') === $copyId;
+			$pretends = '';
+			if ($isOwn) {
+				$pretends = getDolGlobalString('MAIN_INFO_SOCIETE_NOM') !== '' ? getDolGlobalString('MAIN_INFO_SOCIETE_NOM') : $host;
+			} elseif ($entry) {
+				$pretends = (string) $entry['label'];
+			}
+			$level = 'muted';
+			if ($isCopy || $like) {
+				$level = 'danger';
+			} elseif ($pretends !== '' && !$ours) {
+				$level = 'warning';
+			}
+			$dateRaw = '';
+			if (!$ole && preg_match('/^Date:[ \t]*([^\r\n]{1,120})/mi', (string) substr((string) $src['content'], 0, 65536), $dm)) {
+				$dateRaw = InboxMimeParser::clean(trim($dm[1]));
+			}
+			$links = $trusted->linkVerdicts((string) $inner->bodyHtml, (string) $inner->bodyText);
+			$attachments[$k]['inner'] = array(
+				'from' => $from, 'own' => $isOwn ? 1 : 0, 'pretends' => $pretends, 'lookalike' => $like, 'date_raw' => $dateRaw,
+				'spoofed' => $isCopy ? 1 : 0, 'level' => $level, 'link_hosts' => (object) $links['hosts'],
+			);
+		}
 	}
 
 	/**

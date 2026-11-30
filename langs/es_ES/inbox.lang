@@ -4004,6 +4004,8 @@ InboxDocTitle_views = Vistas: los buzones que reúne cada una
 InboxDocDesc_views = Lista común de las vistas, lista propia de una vista, Asignados a mí siempre en todos los buzones; la vista Spam
 InboxDocTitle_remote_pictures = Imágenes remotas: bloqueadas, mostradas, siempre mostradas
 InboxDocDesc_remote_pictures = Mostrar con un clic, siempre para un remitente, un dominio o un host de imágenes, las imágenes de nuestros propios dominios
+InboxDocTitle_spoofed_reports = Informes de no entrega de un correo escrito en nuestro nombre, correos adjuntos
+InboxDocDesc_spoofed_reports = De dónde viene probablemente el correo de un informe de no entrega, la firma de nuestro dominio verificada, los correos adjuntos nunca mostrados como probados
 
 # Vista general de un correo (1.153.0), tomada del módulo InboxInsight de Max (Air MKG)
 InboxOverview = Vista general
@@ -4355,3 +4357,32 @@ InboxCreateKeptToast = Botón conservado en este buzón
 InboxCreateUnkeptToast = La retirada se aplica de nuevo
 InboxLogCreateKeep = Botón « %s » conservado pese a la retirada de un módulo
 InboxLogCreateUnkeep = Botón « %s »: la retirada de un módulo se aplica de nuevo
+
+# Report of a mail written in our name, mails attached unverified (1.165.0)
+InboxSpoofTitle = Este informe se refiere a un correo que probablemente no se envió desde su empresa.
+InboxSpoofText = Alguien escribió su dirección (%s) como remitente de un correo enviado desde otro servidor. El servidor del destinatario lo rechazó, y por eso recibe este informe.
+InboxSpoofAdvice = Su buzón no está necesariamente pirateado. Pero la copia adjunta es el correo fraudulento: no haga clic en nada ni responda.
+InboxSpoofWhy = Por qué lo pensamos
+InboxSpoofSig_no_trace = Ningún rastro del envío de este correo aquí (Inbox, Dolibarr). Una herramienta de envío externa no es visible aquí.
+InboxSpoofSig_own_server_refused = Su propio servidor rechazó este correo (destinatario %s).
+InboxSpoofSig_auth_refused = El rechazo menciona el control de autenticación ([[spf:SPF]], [[dkim:DKIM]] o [[dmarc:DMARC]]): « %s ». Este control verifica que el correo sale de un servidor autorizado para su dominio.
+InboxSpoofSig_no_own_dkim = La copia no lleva la firma [[dkim:DKIM]] de su dominio.
+InboxSpoofSig_bad_own_dkim = La copia lleva una firma [[dkim:DKIM]] de su dominio que no se verifica.
+InboxSpoofSig_foreign_origin = El correo se entregó en %s, que no es uno de sus servidores.
+InboxSpoofReportSays = Lo que dice el informe
+InboxUntrackedTitle = Este correo lleva la firma de su dominio, pero ningún envío de aquí guarda rastro de él.
+InboxUntrackedText = Si nadie en su empresa usa otra herramienta de envío (tienda en línea, boletín, software de gestión), una contraseña o un servidor pueden haber sido usurpados. Avise al administrador.
+InboxUntrackedKnownTool = Es una herramienta de envío nuestra
+InboxUntrackedKnownToolConfirm = Los informes de los correos firmados por %s ya no se señalarán como salidos de su empresa sin rastro. Hágalo solo si esta herramienta de envío es realmente suya. Modificable en Ajustes > Antispam.
+InboxUntrackedKnownToolDone = Herramienta de envío declarada: %s
+InboxAttSpoofedCopy = Copia del correo fraudulento: no haga clic en nada
+InboxInnerNotVerified = Correo adjunto: el remitente, los destinatarios y la fecha los escribe quien creó este correo. Nada aquí los verifica.
+InboxInnerSpoofedTitle = Copia del correo fraudulento rechazado.
+InboxInnerPretends = Se presenta como %s: un correo adjunto nunca prueba su remitente.
+InboxInnerLookalike = El remitente %s imita a %s: un correo adjunto nunca prueba su remitente.
+InboxInnerHeadCaption = Según el correo adjunto (no verificado)
+InboxLinkNeutralized = Enlace desactivado: copia de un correo fraudulento. Lleva a %s.
+InboxLinkNeutralizedShort = Enlace desactivado: copia de un correo fraudulento
+InboxLinkSendsAddress = Este enlace transmite la dirección %s a %s: es el método de las páginas de acceso falsas.
+InboxKnownDkimSelectors = Herramientas de envío firmadas con su dominio
+InboxKnownDkimSelectorsHelp = Firmas DKIM de su dominio puestas por otra herramienta de envío suya (tienda, boletín), en la forma dominio:selector, separadas por comas. Un informe de no entrega de un correo que firman ya no se señala como « salido de su empresa sin rastro ».
