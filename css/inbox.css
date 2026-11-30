@@ -1406,10 +1406,19 @@ textarea.ibx-field { min-height: 6rem; padding: var(--ibx-s2); resize: vertical;
 	box-shadow: 0 1px 20px rgba(0, 0, 0, .12);
 }
 .ibx-tooltip::before { content: ""; z-index: 1001; border: var(--ibx-tip-arrow) solid transparent; }
-/* Shown after 120 ms (the pointer only crossing does not show it), hidden at once */
+/* Shown after --ibx-tip-delay (the pointer only crossing does not show it), hidden at once */
 .ibx-tooltip:hover::after, .ibx-tooltip:hover::before, .ibx-tooltip:focus-visible::after, .ibx-tooltip:focus-visible::before {
-	opacity: 1; visibility: visible; transition: opacity 120ms ease 120ms, transform 120ms ease 120ms, visibility 0s linear 120ms;
+	opacity: 1; visibility: visible;
+	transition: opacity 120ms ease var(--ibx-tip-delay, 120ms), transform 120ms ease var(--ibx-tip-delay, 120ms), visibility 0s linear var(--ibx-tip-delay, 120ms);
 }
+/* Levels of delay (1.166.2), on the element or on any parent (the variable is inherited):
+ * - none, 120 ms: icon only, the bubble gives its name;
+ * - md, 400 ms: short label, the bubble makes it precise;
+ * - lg, 700 ms: clear label, the bubble only adds (shortcut, help) and must not pop under the pointer that passes. */
+.ibx-tip-delay-md { --ibx-tip-delay: 400ms; }
+.ibx-tip-delay-lg { --ibx-tip-delay: 700ms; }
+/* First hover: the bubble is created hidden, then shown with its delay (js/inbox.js tooltips) */
+.ibx-tooltip--arming::after, .ibx-tooltip--arming::before { opacity: 0 !important; visibility: hidden !important; transition: none !important; }
 /* A button whose menu is open: no bubble over the menu */
 .ibx-tooltip[aria-expanded="true"]::after, .ibx-tooltip[aria-expanded="true"]::before { display: none; }
 
@@ -2990,6 +2999,9 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-tooltip--att.ibx-tooltip--top.ibx-tooltip--end::after { left: auto; right: 0; }
 .ibx-tooltip--att.ibx-tooltip--top:hover::after, .ibx-tooltip--att.ibx-tooltip--top:focus-visible::after { transform: none; }
 .ibx-tooltip--att::before { left: 1rem; }
+.ibx-tooltip--start.ibx-tooltip--top::after { left: 0; transform: translateY(4px); }
+.ibx-tooltip--start.ibx-tooltip--top:hover::after, .ibx-tooltip--start.ibx-tooltip--top:focus-visible::after { transform: none; }
+.ibx-tooltip--start::before { left: 1rem; }
 .ibx-tooltip--att.ibx-tooltip--end::before { left: auto; right: 1rem; }
 /* A file carried over the window: the frames (signature, quote) let it through to the drop zone */
 .ibx-compose.is-dragging iframe { pointer-events: none; }

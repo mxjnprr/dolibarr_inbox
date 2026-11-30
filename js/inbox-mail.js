@@ -5553,7 +5553,7 @@
 			{ id: 'flag', icon: anyUnflagged ? 'star' : 'star-on', label: t(anyUnflagged ? 'InboxFlag' : 'InboxUnflag'), key: 'S', run: () => doFlag(ids) },
 			{ id: 'assign', icon: 'user-plus', label: t(rows.length && rows.every(r => (r.assignees || []).includes(S.me)) ? 'InboxUnassignMe' : 'InboxAssignMe'), key: t('InboxKeySpace'),
 				disabled: !!assignRefusal(ids), reason: assignRefusal(ids), run: () => doAssignMe(ids) },
-			{ id: 'assignto', icon: 'user-circle', label: t('InboxAssignPerson'), disabled: !!assignRefusal(ids), reason: assignRefusal(ids), run: () => assignDialog(ids) },
+			{ id: 'assignto', icon: 'users-plus', label: t('InboxAssignPerson'), disabled: !!assignRefusal(ids), reason: assignRefusal(ids), run: () => assignDialog(ids) },
 			{ id: 'watch', icon: 'watch', label: t(rows.length && rows.every(r => r.watched) ? 'InboxUnwatchThread' : 'InboxWatchThread'), key: 'W', disabled: rows.some(r => r.live), reason: rows.some(r => r.live) ? t('InboxProtectNoDolibarr') : '', run: () => doThreadMark(ids, 'watch') },
 			{ id: 'ignore', icon: 'ignore', label: t(rows.length && rows.every(r => r.ignored) ? 'InboxUnignoreThread' : 'InboxIgnoreThread'), key: 'K', disabled: !!manage || rows.some(r => r.live), reason: manage || (rows.some(r => r.live) ? t('InboxProtectNoDolibarr') : ''), run: () => doThreadMark(ids, 'ignore') },
 			{ id: 'tag', icon: 'tag', label: t('InboxTagMenu'), key: '1…9', disabled: !!manage, reason: manage, run: () => tagMenu(anchor || S.el, ids) },
@@ -5603,13 +5603,13 @@
 	/** Line « Assigned to » of the reading: full names, « Me », assign me / remove me, choose the people */
 	function assignLine(ids, list, hasRef) {
 		const mine = list.includes(S.me);
-		return '<div class="ibx-readhead__line ibx-assignline ibx-js-assignline" data-ids="' + ids.join(',') + '">'
+		return '<div class="ibx-readhead__line ibx-assignline ibx-tip-delay-lg ibx-js-assignline" data-ids="' + ids.join(',') + '">'
 			// Nobody: « Not assigned » alone (« Assigned to Nobody » would read like a name)
 			+ (list.length ? '<span class="ibx-assignline__label">' + th('InboxAssignedToLabel') + '</span>' : '')
 			+ (list.length ? list.map(id => '<span class="ibx-assignline__person' + (id === S.me ? ' is-me' : '') + '">' + personAvatar(id)
 				+ esc(personName(id)) + '</span>').join('') : '<span class="ibx-muted">' + th('InboxAssignedNobody') + '</span>')
-			+ (hasRef ? '<span class="ibx-assignline__actions"><button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-assignme" aria-keyshortcuts="Space">' + ic('user-plus') + ' ' + th(mine ? 'InboxUnassignMe' : 'InboxAssignMe') + '</button>'
-				+ '<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-assignto" aria-haspopup="dialog">' + th('InboxAssignEdit') + '</button></span>'
+			+ (hasRef ? '<span class="ibx-assignline__actions"><button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-assignme" aria-keyshortcuts="Space" title="' + th('InboxAssignMeTip', t(mine ? 'InboxUnassignMe' : 'InboxAssignMe')) + '">' + ic('user-plus') + ' ' + th(mine ? 'InboxUnassignMe' : 'InboxAssignMe') + '</button>'
+				+ '<button type="button" class="ibx-btn ibx-btn--sm ibx-btn--ghost ibx-js-assignto" aria-haspopup="dialog">' + ic('users-plus') + ' ' + th('InboxAssignEdit') + '</button></span>'
 				: '<span class="ibx-muted">' + th('InboxErrorNoMessageId') + '</span>')
 			+ '</div>';
 	}
@@ -5773,7 +5773,7 @@
 			return on === 0 ? 'false' : (on === rows.length ? 'true' : 'mixed');
 		};
 		const d = dialog({
-			title: t('InboxAssignPerson'),
+			title: t('InboxAssignPeopleTitle'),
 			noCancel: true,
 			body: (rows.length > 1 ? '<p class="ibx-formrow__help">' + th('InboxSelectedCount', rows.length) + '</p>' : '')
 				+ '<input type="search" class="ibx-field ibx-js-pq" placeholder="' + th('InboxAssignSearch') + '" aria-label="' + th('InboxAssignSearch') + '" autocomplete="off">'

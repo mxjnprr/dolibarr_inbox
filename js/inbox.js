@@ -1222,6 +1222,7 @@
 	 * - everywhere else (folders, rows of the list, rail) the native title stays: it comes with a delay and does not
 	 *   hide what the pointer crosses;
 	 * - names of the attachments of a writing: the chip cuts the name, the bubble gives it whole;
+	 * - line « Assigned to » of the mail read: « Assign me » tells its Space shortcut;
  * - a button that opens a menu: no bubble while its menu is open (aria-expanded), and none at all on the « ⋯ »
 	 *   buttons (no title: their dots say it).
 	 * The title moves to data-title at the first hover or focus, with the side that keeps the bubble inside the
@@ -1277,11 +1278,27 @@
 				el.classList.add('ibx-tooltip--att');
 				el.classList.toggle('ibx-tooltip--end', r.left + r.width / 2 > box.left + box.width / 2);
 			}
+			// Line « Assigned to » (1.166.2): its buttons are near the left edge of the reading pane, which cuts a
+			// centered bubble; above, starting at the left of the button
+			el.classList.toggle('ibx-tooltip--start', !att && !!el.closest('.ibx-assignline'));
+			if (el.classList.contains('ibx-tooltip--start')) {
+				side = 'ibx-tooltip--top';
+			}
+			// First hover (1.166.2): the bubble is born under the pointer, already in its shown state, so without its
+			// delay; it is created hidden first, then let free, and its transition (with the delay) runs
+			const fresh = !el.classList.contains('ibx-tooltip');
+			if (fresh) {
+				el.classList.add('ibx-tooltip--arming');
+			}
 			el.classList.add('ibx-tooltip', side);
+			if (fresh) {
+				void getComputedStyle(el, '::after').opacity; // style computed in its hidden state
+				el.classList.remove('ibx-tooltip--arming');
+			}
 		};
 		const target = e => {
 			const el = e.target && e.target.closest ? e.target.closest('button[title], a[title], [role="button"][title], button[data-title], a[data-title], .ibx-compose__attname[title], .ibx-compose__attname[data-title]') : null;
-			return el && el.closest('.ibx-bulkbar, .ibx-readhead__actions, .ibx-pane__head, .ibx-menu, .ibx-compose__atts') ? el : null;
+			return el && el.closest('.ibx-bulkbar, .ibx-readhead__actions, .ibx-pane__head, .ibx-menu, .ibx-compose__atts, .ibx-assignline') ? el : null;
 		};
 		['pointerover', 'focusin'].forEach(ev => document.addEventListener(ev, e => {
 			if (e.pointerType === 'touch') {

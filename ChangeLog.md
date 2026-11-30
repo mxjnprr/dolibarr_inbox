@@ -1,5 +1,10 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the button that assigns other people to a mail is named « Assign… » instead of « Change » :   1.166.2
+  - same people group icon with a plus on the button and in the menus, dialog titled « Assign people ».
+  - « Assign me » tells its Space shortcut on the mail selected in the list, in the bubble of the module shown after 700 ms.
+  - bubbles of the module: levels of delay ibx-tip-delay-md / -lg, the first hover keeps the delay.
+
 - FIX: the text size slider of the settings follows the pointer, the setting stays in place on the screen :   1.166.1
   - the size is applied when the slider is released, no longer while it is dragged.
   - after a change of size, density or theme the page scrolls back to the row of the setting.
