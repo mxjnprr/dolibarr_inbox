@@ -1,5 +1,8 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: many recipients in a writing go to the line, the field grows :   1.165.2
+  - the field To (Cc, Bcc) no longer stays one line high, its names over the next field, when the text is long.
+
 - FIX: the copy of a mail written in our name is a red tile with two words, its advice in a bubble :   1.165.1
   - « Fraudulent copy » under the name, bubble on hover, focus or tap; no more « risky file » line under it.
   - counted apart in the summary of the attachments, asked again before a download, never dragged out.

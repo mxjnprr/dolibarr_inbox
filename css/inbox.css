@@ -1947,6 +1947,9 @@ a.ibx-piece__link:hover { text-decoration: underline; }
 
 .ibx-compose[aria-busy="true"] .ibx-compose__body { opacity: 0.6; pointer-events: none; }
 .ibx-compose__body { display: flex; flex-direction: column; overflow: auto; }
+/* The body scrolls, its blocks never shrink: a field with a min-height (recipients) would else stay one line high,
+   its chips spilling over the next field once the text is long */
+.ibx-compose__body > * { flex-shrink: 0; }
 .ibx-compose__row { position: relative; }
 .ibx-compose__row > label { width: 3.5rem; }
 .ibx-compose__row > .ibx-field:focus-visible, .ibx-compose__row > select.ibx-field:focus-visible { outline: none; box-shadow: none; }
