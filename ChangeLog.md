@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the copy of a mail written in our name is a red tile with two words, its advice in a bubble :   1.165.1
+  - « Fraudulent copy » under the name, bubble on hover, focus or tap; no more « risky file » line under it.
+  - counted apart in the summary of the attachments, asked again before a download, never dragged out.
+
 - NEW: a delivery report of a mail written in our name says so, an attached mail is never shown as proven :   1.165.0
   - clues of the report and its copy, DKIM signature of our domain checked by inbox; red banner, orange when signed
     by us without a trace, « one of our sending tools » (Settings > Anti-spam).

@@ -369,7 +369,7 @@ class InboxReader
 	 * them. Each one gets « inner »: who it claims to be (one of our domains, a recognized domain, a lookalike), its
 	 * raw date (with its time zone), the verdicts of its links, and a level for the bar of the viewer: muted always,
 	 * warning when it presents itself as us or a recognized organisation, danger for a lookalike or the copy of a mail
-	 * written in our name (report of a spoofed mail: the copy also gets the warning InboxAttSpoofedCopy).
+	 * written in our name (report of a spoofed mail: the copy is marked « fraud »).
 	 *
 	 * @param InboxMessage             $message     Mail read
 	 * @param array<int,array<string,mixed>> $attachments Attachments of the reading pane (changed)
@@ -396,8 +396,10 @@ class InboxReader
 			}
 			$mime = strtolower((string) $src['mime']);
 			$isCopyType = (bool) preg_match('#^(message/rfc822|text/rfc822-headers|message/global)#', $mime);
+			// Its own mark (1.165.1), not a warning of the antivirus: the file is harmless to open here (links disabled),
+			// its content is the trap
 			if ($spoofed && $isCopyType) {
-				$attachments[$k]['warnings'][] = 'InboxAttSpoofedCopy';
+				$attachments[$k]['fraud'] = 1;
 			}
 			if ($a['kind'] !== 'mail' || $done >= 5 || strlen((string) $src['content']) > 2097152) {
 				continue;

@@ -9818,14 +9818,18 @@
 	const KIND_ICON = { pdf: 'file-pdf', image: 'file-image', zip: 'file-zip', mail: 'mail', csv: 'file-xls' };
 	function tile(a, i) {
 		const warn = (a.warnings || []).length;
-		return '<div class="ibx-attachment' + (warn ? ' is-warning' : '') + '" data-att="' + i + '" draggable="true">'
+		// Copy of a mail written in our name (1.165.1): red tile, two words, the advice in the bubble (hover, focus, tap).
+		// A button never holds another one: the line « size · mark » lies over the second line of the open button,
+		// only the mark takes the pointer, a click beside it still opens the copy
+		const fraud = a.fraud ? I.html`<div class="ibx-attachment__fraud"><span>${size(a.size)} · </span>${I.raw(ic('spoof'))}${I.raw(I.infotip(t('InboxAttFraudTitle'), t('InboxAttFraudText'), t('InboxAttFraudShort')).replace('ibx-infotip ', 'ibx-infotip ibx-infotip--float ibx-infotip--danger '))}</div>` : '';
+		return '<div class="ibx-attachment' + (warn ? ' is-warning' : '') + (a.fraud ? ' is-fraud' : '') + '" data-att="' + i + '" draggable="' + (a.fraud ? 'false' : 'true') + '">'
 			+ '<button type="button" class="ibx-attachment__open ibx-js-attopen" title="' + esc(a.name) + '">'
 			+ ic(KIND_ICON[a.kind] || 'attachment', 'ibx-attachment__icon' + (a.kind === 'pdf' ? ' ibx-attachment__icon--pdf' : (a.kind === 'image' ? ' ibx-attachment__icon--img' : '')))
 			+ '<span class="ibx-attachment__info"><span class="ibx-ellipsis">' + esc(a.name) + '</span><span class="ibx-attachment__size">' + esc(size(a.size))
 			+ (warn ? ' · <span class="ibx-attachment__warn">' + esc(a.warnings.map(w => t(w)).join(', ')) + '</span>' : '') + '</span>'
 			// Verdict of the antivirus, asked when the mail opens (1.45.0)
 			+ '<span class="ibx-attachment__verdict"></span></span></button>'
-			+ '<button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-js-attdownload" title="' + th('InboxDownload') + '" aria-label="' + th('InboxDownload') + ' ' + esc(a.name) + '">' + ic('download') + '</button></div>';
+			+ '<button type="button" class="ibx-btn ibx-btn--icon ibx-btn--sm ibx-js-attdownload" title="' + th('InboxDownload') + '" aria-label="' + th('InboxDownload') + ' ' + esc(a.name) + '">' + ic('download') + '</button>' + fraud + '</div>';
 	}
 
 	/**
@@ -10660,7 +10664,7 @@
 			return '';
 		}
 		const v = m.scan.parts.find(p => +p.part === +a.part);
-		if (!v || v.blocked || v.warn || (v.warnings || []).length || (a.warnings || []).length) {
+		if (!v || v.blocked || v.warn || a.fraud || (v.warnings || []).length || (a.warnings || []).length) {
 			return '';
 		}
 		// The colon separates the three fields
@@ -10807,6 +10811,7 @@
 	function markTiles(m, tiles, parts, say) {
 		let infected = 0;
 		let risky = 0;
+		let fraud = 0;
 		let off = false;
 		tiles.forEach(el => {
 			const a = m.attachments[+el.dataset.att];
@@ -10827,6 +10832,9 @@
 				el.classList.add('is-infected');
 				el.setAttribute('draggable', 'false');
 				label = t('InboxAttVirus');
+			} else if (a.fraud) {
+				// Its own red mark says it (1.165.1): no second « risky file » line under it
+				fraud++;
 			} else if (warnings) {
 				risky++;
 				el.classList.add('is-risky');
@@ -10848,6 +10856,7 @@
 			}
 		});
 		const badges = (infected ? '<span class="ibx-attbadge ibx-attbadge--danger">' + ic('virus') + esc(t('InboxAttBadgeVirus', infected)) + '</span>' : '')
+			+ (fraud ? '<span class="ibx-attbadge ibx-attbadge--danger">' + ic('spoof') + esc(t('InboxAttBadgeFraud', fraud)) + '</span>' : '')
 			+ (risky ? '<span class="ibx-attbadge ibx-attbadge--warning">' + ic('virus-off') + esc(t('InboxAttBadgeCheck', risky)) + '</span>' : '');
 		if (badges) {
 			say(badges, 'is-done');
@@ -10882,7 +10891,7 @@
 			return;
 		}
 		// A risky file (double extension, program, PDF with scripts): asked once more before it leaves the mailbox
-		const warnings = (v.warnings && v.warnings.length ? v.warnings : a.warnings) || [];
+		const warnings = ((v.warnings && v.warnings.length ? v.warnings : a.warnings) || []).concat(a.fraud ? ['InboxAttSpoofedCopy'] : []);
 		if (warnings.length && !(await I.confirmDialog({
 			title: t('InboxAttRiskyTitle'),
 			text: t('InboxAttRiskyText', a.name) + ' ' + warnings.map(w => t(w)).join(', '),

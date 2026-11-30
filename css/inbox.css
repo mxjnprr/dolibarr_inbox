@@ -2679,6 +2679,21 @@ textarea.ibx-field { min-height: 8rem; resize: vertical; padding: var(--ibx-s2);
 .ibx-attachment.is-risky { border: 2px solid var(--ibx-warning); background: repeating-linear-gradient(135deg, var(--ibx-warning-soft) 0 8px, transparent 8px 16px); }
 .ibx-attachment.is-risky .ibx-attachment__verdict, .ibx-attachment.is-unscanned .ibx-attachment__verdict { color: var(--ibx-warning); }
 .ibx-attachment.is-unscanned { border-style: dashed; border-color: var(--ibx-warning); }
+/* Copy of a mail written in our name (1.165.1): red as the banner above it, hatched (never the colour alone), one short
+   mark under the name whose bubble gives the advice; the tile stays open-able (its links are disabled there) */
+.ibx-attachment.is-fraud { position: relative; border: 2px solid var(--ibx-danger); background: repeating-linear-gradient(135deg, var(--ibx-danger-soft) 0 8px, transparent 8px 16px); }
+/* Two lines as the other tiles: the size of the button keeps its line (hidden), the line « size · mark » lies on it */
+.ibx-attachment.is-fraud .ibx-attachment__size { visibility: hidden; }
+.ibx-attachment__fraud { position: absolute; left: calc(2 * var(--ibx-s2) + 2rem); right: 2.75rem; bottom: var(--ibx-s2); display: flex; align-items: center; gap: 0.25rem;
+	min-width: 0; font-size: var(--ibx-fs-xs); line-height: inherit; white-space: nowrap; pointer-events: none; }
+.ibx-attachment__fraud > span:first-child { color: var(--ibx-text-muted); }
+.ibx-attachment__fraud > .ibx-icon { flex: none; width: 0.875rem; height: 0.875rem; color: var(--ibx-danger); }
+.ibx-attachment__fraud .ibx-infotip { pointer-events: auto; }
+.ibx-infotip--danger.ibx-infotip--term .ibx-infotip__btn { color: var(--ibx-danger); font-weight: 600; }
+.ibx-infotip--danger .ibx-infotip__pop { border: 2px solid var(--ibx-danger); }
+.ibx-infotip--danger .ibx-infotip__pop > b { color: var(--ibx-danger); }
+/* A bubble inside a box that scrolls floats over the page, placed by the script at its opening */
+.ibx-infotip--float .ibx-infotip__pop, .ibx-infotip--float.is-end .ibx-infotip__pop { position: fixed; right: auto; bottom: auto; }
 @media (prefers-reduced-motion: reduce) { .ibx-spinner { animation: none; border-right-color: currentColor; opacity: 0.6; } }
 
 /* « Link » search (1.46.0): field with its running wheel, « Extend to » next to it */

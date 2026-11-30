@@ -1157,6 +1157,14 @@
 				// Kept inside the window: aligned on the right when the icon is near the right edge
 				const r = btn.getBoundingClientRect();
 				tip.classList.toggle('is-end', r.left > window.innerWidth - 300);
+				// A bubble inside a box that scrolls (tiles of the attachments, 1.165.1) floats over the page, above
+				// its word when there is room, so that the box never cuts it
+				if (tip.classList.contains('ibx-infotip--float')) {
+					const p = pop.getBoundingClientRect();
+					const top = r.top - p.height - 6 >= 8 ? r.top - p.height - 6 : r.bottom + 6;
+					pop.style.top = Math.round(top) + 'px';
+					pop.style.left = Math.round(Math.max(8, Math.min(r.left - 8, window.innerWidth - p.width - 8))) + 'px';
+				}
 			}
 		};
 		const closeAll = except => document.querySelectorAll('.ibx-infotip').forEach(t => {
