@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: the text size slider of the settings follows the pointer, the setting stays in place on the screen :   1.166.1
+  - the size is applied when the slider is released, no longer while it is dragged.
+  - after a change of size, density or theme the page scrolls back to the row of the setting.
+
 - NEW: a special folder missing on the server is created from the Folders tab of the mailbox :   1.166.0
   - button « Create the folder » beside each role not chosen (Sent, Drafts, Trash, Junk, Archives), under the
     prefix of the server; the folder is chosen for its role at once.

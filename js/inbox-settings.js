@@ -6282,23 +6282,47 @@
 				toast(err.message, { error: true });
 			}
 		}));
+		// A change of display (text size, density, theme) moves the whole page: the row of the setting stays where it
+		// was on the screen, else it runs away from the pointer (1.166.1)
+		const keepInView = (el, apply) => {
+			const before = el.getBoundingClientRect().top;
+			apply();
+			const delta = el.getBoundingClientRect().top - before;
+			if (!delta) {
+				return;
+			}
+			let box = el.parentElement;
+			while (box && box !== document.body && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) {
+				box = box.parentElement;
+			}
+			if (box && box !== document.body) {
+				box.scrollTop += delta;
+			} else {
+				window.scrollBy(0, delta);
+			}
+		};
 		$$('[data-param]', main).forEach(f => {
-			const evt = f.type === 'range' ? 'change' : 'change';
+			const row = f.closest('.ibx-formrow') || f;
 			if (f.type === 'range') {
+				// While dragging: the value only; the size is applied once the slider is released (change)
 				f.addEventListener('input', () => {
 					$('.ibx-js-ts', main).textContent = f.value + ' %';
 					f.setAttribute('aria-valuetext', f.value + ' %');
-					document.documentElement.style.fontSize = f.value + '%';
 				});
 			}
-			f.addEventListener(evt, async () => {
+			f.addEventListener('change', async () => {
 				const accountId = f.dataset.account || 0;
+				if (f.type === 'range') {
+					keepInView(row, () => {
+						document.documentElement.style.fontSize = f.value + '%';
+					});
+				}
 				try {
 					const r = (accountId && f.value === '')
 						? await post('userparam', 'remove', { id: accountId, param: f.dataset.param })
 						: await post('userparam', 'set', { id: accountId, param: f.dataset.param, value: f.value });
 					if (!accountId) {
-						I.applyDisplay(r.params);
+						keepInView(row, () => I.applyDisplay(r.params));
 						Dolibarr.executeHook('inbox:params:changed', r.params);
 					}
 					toast(t('InboxSaved'));
