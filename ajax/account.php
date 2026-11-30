@@ -29,7 +29,7 @@ dol_include_once('/inbox/class/inboxsituation.class.php');
 dol_include_once('/inbox/class/inboxcreate.class.php');
 
 $action = (string) inboxAjaxParam('action', 'aZ09');
-$write = in_array($action, array('save', 'test', 'discover', 'status', 'delete', 'roles', 'twin', 'retention', 'usage', 'indicators', 'carriers', 'createkeep'), true);
+$write = in_array($action, array('save', 'test', 'discover', 'status', 'delete', 'roles', 'createrole', 'twin', 'retention', 'usage', 'indicators', 'carriers', 'createkeep'), true);
 inboxAjaxStart($write);
 $isAdmin = $user->hasRight('inbox', 'account', 'admin');
 
@@ -477,6 +477,51 @@ switch ($action) {
 		$account->setFolderRoles($roles, $chosen);
 		$account->update($user);
 		inboxAjaxReply(array('roles' => $account->getFolderRoles()));
+		// no break
+
+	case 'createrole':
+		// A special folder missing on the server (1.166.0): created under its usual name, then chosen for its role (a
+		// folder of that name already there is taken as it is)
+		inboxAjaxNeedAdmin();
+		$account = inboxAjaxManagedAccount((int) inboxAjaxParam('id', 'int'), true);
+		$role = (string) inboxAjaxParam('role', 'aZ09');
+		$error = '';
+		$connector = InboxConnectorFactory::forAccount($db, $account, $error);
+		$folders = $connector ? $connector->listFolders() : null;
+		if ($folders === null) {
+			inboxAjaxError($connector ? $connector->getError() : $error, 502);
+		}
+		$paths = InboxImapConnector::pathsForRole($folders, $role);
+		if (!$paths || !method_exists($connector, 'createFolder')) {
+			inboxAjaxError('Bad role', 400);
+		}
+		$made = '';
+		$refused = '';
+		foreach ($paths as $path) {
+			// Same name in another case already there: that one
+			foreach ($folders as $f) {
+				if ($f['selectable'] && strcasecmp((string) $f['path'], $path) === 0) {
+					$made = (string) $f['path'];
+					break 2;
+				}
+			}
+			if ($connector->createFolder($path)) {
+				$made = $path;
+				break;
+			}
+			$refused = $refused ?: $connector->getError();
+		}
+		$connector->disconnect();
+		if ($made === '') {
+			inboxAjaxError($langs->transnoentities('InboxErrorFolderCreate', $paths[0], $refused), 502);
+		}
+		$roles = $account->getFolderRoles();
+		$roles[$role] = $made;
+		$account->setFolderRoles($roles, array_merge(array_keys($account->getChosenRoles()), array($role)));
+		if ($account->update($user) <= 0) {
+			inboxAjaxError(inboxAjaxTransErrors($account->errors), 422);
+		}
+		inboxAjaxReply(array('path' => $made, 'roles' => $account->getFolderRoles()));
 		// no break
 
 	default:

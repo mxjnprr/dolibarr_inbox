@@ -377,6 +377,45 @@ class InboxImapConnector extends InboxConnector
 	}
 
 	/**
+	 * Paths to try for a special folder created by inbox (tab Folders, 1.166.0): its usual English name, under the
+	 * common prefix of the server when every other folder has it (Dovecot, Plesk: « INBOX.Archives »). With INBOX as
+	 * the only folder the prefix is not known: the plain name first, then under INBOX.
+	 *
+	 * @param array<int,array<string,mixed>> $folders Folders of listFolders()
+	 * @param string                         $role    sent, drafts, trash, junk or archive
+	 * @return string[] Paths, the most likely first; empty for an unknown role
+	 */
+	public static function pathsForRole(array $folders, $role)
+	{
+		$names = array('sent' => 'Sent', 'drafts' => 'Drafts', 'trash' => 'Trash', 'junk' => 'Junk', 'archive' => 'Archives');
+		if (!isset($names[$role])) {
+			return array();
+		}
+		$name = $names[$role];
+		$delim = '';
+		$prefix = null;
+		foreach ($folders as $f) {
+			if ($delim === '' && (string) $f['delimiter'] !== '') {
+				$delim = (string) $f['delimiter'];
+			}
+			if (strtoupper((string) $f['path']) === 'INBOX' || (string) $f['delimiter'] === '') {
+				continue;
+			}
+			$candidate = 'INBOX'.$f['delimiter'];
+			if (stripos((string) $f['path'], $candidate) !== 0) {
+				$prefix = '';
+				break;
+			}
+			$prefix = $candidate;
+		}
+		if ($prefix === null) {
+			return $delim !== '' ? array($name, 'INBOX'.$delim.$name) : array($name);
+		}
+
+		return array($prefix.$name);
+	}
+
+	/**
 	 * One folder per role. Several folders may claim one (Spam marked \Junk by the server and Junk created by a mail
 	 * software, Trash and Corbeille): the one chosen by the administrator keeps it, else the one marked by the server,
 	 * else the one found by the test of the mailbox, else the usual name (English first); the others become ordinary

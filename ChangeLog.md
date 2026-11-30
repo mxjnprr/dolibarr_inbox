@@ -1,5 +1,14 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- NEW: a special folder missing on the server is created from the Folders tab of the mailbox :   1.166.0
+  - button « Create the folder » beside each role not chosen (Sent, Drafts, Trash, Junk, Archives), under the
+    prefix of the server; the folder is chosen for its role at once.
+  - the test of the connection links to the Folders tab when special folders are missing.
+
+- FIX: a mailbox tested with success can be enabled, a field touched then put back no longer loses the test :   1.165.3
+  - the test is kept unless the values really differ from the saved ones.
+  - otherwise its window says so, with « Save and test again ».
+
 - FIX: many recipients in a writing go to the line, the field grows :   1.165.2
   - the field To (Cc, Bcc) no longer stays one line high, its names over the next field, when the text is long.
 

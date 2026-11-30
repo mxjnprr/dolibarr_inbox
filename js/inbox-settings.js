@@ -1456,6 +1456,8 @@
 					renderAccountCard(main, account.id, 'server');
 				}
 			} catch (err) {
+				// « Save and test again » of the test window: no test after a refused save
+				testAsked = 0;
 				showErrors(err);
 			}
 		});
@@ -1488,7 +1490,29 @@
 			try {
 				const r = await post('account', 'test', values);
 				out.innerHTML = checklist(r.test);
-				paintWin(checklist(r.test));
+				// Folders to choose or create (1.166.0): the tab Folders of a saved mailbox; changes not saved (1.165.3):
+				// the result is not kept, said with the way out, else the switch stays greyed without a reason
+				const foldersLink = account && r.test.steps.some(s => s.step === 'folders' && s.status === 'warning')
+					? '<p><a class="ibx-btn ibx-btn--sm ibx-js-testfolders" href="#/settings/accounts/' + (+account.id) + '/folders">' + ic('folders') + ' ' + th('InboxTestFoldersFix') + '</a></p>' : '';
+				const notKept = account && !values.save
+					? '<div class="ibx-notice ibx-notice--warning">' + ic('warning') + '<div class="ibx-notice__text">' + th('InboxTestNotSaved')
+						+ ' <button type="button" class="ibx-btn ibx-btn--sm ibx-btn--primary ibx-js-saveretest">' + th('InboxSaveAndRetest') + '</button></div></div>' : '';
+				paintWin(checklist(r.test) + foldersLink + notKept);
+				const zone = win.isConnected && $('.ibx-js-testwin', win);
+				if (zone) {
+					const link = $('.ibx-js-testfolders', zone);
+					if (link) {
+						link.addEventListener('click', () => win.close());
+					}
+					const again = $('.ibx-js-saveretest', zone);
+					if (again) {
+						again.addEventListener('click', () => {
+							win.close();
+							testAsked = account.id;
+							form.requestSubmit();
+						});
+					}
+				}
 				if (account && values.save) {
 					I.changed('account', account.id);
 					// Tested (1.89.0): the switch of the head can be used at once, its hint goes
@@ -1519,9 +1543,14 @@
 			}
 			btn.removeAttribute('aria-disabled');
 		});
-		form.addEventListener('input', () => {
-			form.dataset.dirty = '1';
-		});
+		// Changed = values different from the saved ones (1.165.3): a field touched then put back is not a change, else
+		// the test would never be kept and the mailbox could not be enabled
+		const saved = JSON.stringify(formValues(form));
+		const markDirty = () => {
+			form.dataset.dirty = JSON.stringify(formValues(form)) !== saved ? '1' : '';
+		};
+		form.addEventListener('input', markDirty);
+		form.addEventListener('change', markDirty);
 		bindStatusActions(form, account, main);
 		if (account && testAsked === account.id) {
 			testAsked = 0;
@@ -1857,7 +1886,7 @@
 	}
 
 	// ----- Tab Folders -----
-	async function tabFolders(box, account) {
+	async function tabFolders(box, account, pending) {
 		box.innerHTML = '<div class="ibx-notice ibx-notice--info">' + ic('info') + '<div class="ibx-notice__text">' + th('InboxFoldersLoading') + '</div></div>';
 		let data;
 		try {
@@ -1874,13 +1903,17 @@
 		const chosen = data.chosen || [];
 		const holder = r => (chosen.includes(r) ? data.roles[r] : ((data.folders.find(f => f.role === r) || {}).path || data.roles[r] || ''));
 		const initial = {};
+		// Missing folder (1.166.0): created on the server under its usual name, beside the select
+		const usualName = { sent: 'Sent', drafts: 'Drafts', trash: 'Trash', junk: 'Junk', archive: 'Archives' };
 		roles.forEach(r => {
-			const current = holder(r);
-			initial[r] = current;
+			initial[r] = holder(r);
+			// Choices not saved yet, kept when the tab is drawn again after a creation
+			const current = pending && r in pending ? pending[r] : initial[r];
 			html += '<div class="ibx-formrow"><label class="ibx-formrow__label" for="f-role-' + r + '">' + th(roleKey(r)) + '</label><div><select class="ibx-field ibx-field--medium" data-combo id="f-role-' + r + '" name="role_' + r + '">'
 				+ '<option value="">' + th('InboxFolderNone') + '</option>'
 				+ selectable.map(f => '<option value="' + esc(f.path) + '"' + (f.path === current ? ' selected' : '') + ' title="' + esc(f.path) + '">' + esc(f.label || f.name) + (f.role === r ? ' (' + th('InboxFolderFound') + ')' : '') + '</option>').join('')
-				+ '</select>' + (current ? '' : '<div class="ibx-formrow__help">' + th('InboxFolderMissing') + '</div>') + '</div></div>';
+				+ '</select>' + (initial[r] ? '' : ' <button type="button" class="ibx-btn ibx-btn--sm ibx-js-createrole" data-role="' + r + '">' + ic('plus') + ' ' + th('InboxFolderCreate', usualName[r]) + '</button>'
+					+ '<div class="ibx-formrow__help">' + th('InboxFolderMissing') + '</div>') + '</div></div>';
 		});
 		html += '<div class="ibx-formfoot"><span class="ibx-muted">' + th('InboxFoldersCount', data.folders.length) + '</span><span class="ibx-formfoot__spacer"></span><button type="submit" class="ibx-btn ibx-btn--primary">' + th('InboxSave') + '</button></div></form>';
 		// Trash and junk emptied after some days (1.41.0): removed for good on the server, a choice made here only
@@ -1926,6 +1959,27 @@
 				toast(err.message, { error: true });
 			}
 		});
+		$$('.ibx-js-createrole', box).forEach(b => b.addEventListener('click', async () => {
+			if (b.getAttribute('aria-disabled') === 'true') {
+				return;
+			}
+			b.setAttribute('aria-disabled', 'true');
+			const role = b.dataset.role;
+			const form = b.closest('form');
+			const keep = {};
+			roles.filter(r => r !== role).forEach(r => {
+				keep[r] = form.elements['role_' + r].value;
+			});
+			try {
+				const res = await post('account', 'createrole', { id: account.id, role });
+				I.changed('account', account.id);
+				toast(t('InboxFolderCreated', res.path));
+				tabFolders(box, account, keep);
+			} catch (err) {
+				toast(err.message, { error: true });
+				b.removeAttribute('aria-disabled');
+			}
+		}));
 		$$('.ibx-js-twin', box).forEach(b => b.addEventListener('click', async () => {
 			const tr = b.closest('tr');
 			const f = twins.find(x => x.path === tr.dataset.path);
