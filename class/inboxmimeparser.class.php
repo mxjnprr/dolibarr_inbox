@@ -67,7 +67,10 @@ class InboxMimeParser
 		$message = new InboxMessage();
 		$message->source = 'eml';
 		$message->messageId = trim(self::headerString($header, 'message_id'), " <>\t");
-		$message->subject = self::clean(self::decodeWords(self::headerString($header, 'subject')));
+		// Subject read from the raw header: the library cuts every header at its first « ; » (taken for a parameter,
+		// as in Content-Type), « Quote; urgent » or a subject with « &amp; » lost its end
+		$subject = self::rawField($rawHeader, 'Subject');
+		$message->subject = self::clean(self::decodeWords($subject !== '' ? $subject : self::headerString($header, 'subject')));
 		$message->inReplyTo = trim(self::headerString($header, 'in_reply_to'), " <>\t");
 		$from = self::addresses($header, 'from', $rawHeader);
 		if (!empty($from)) {

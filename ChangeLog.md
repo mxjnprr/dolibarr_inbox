@@ -1,5 +1,9 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a subject with « ; » is read whole, its end was lost in the reading :   1.168.2
+  - « Quote; urgent » showed « Quote », a subject with « &amp; » ended on « &amp ».
+  - the subject is read from the raw header, the library cut every header at its first « ; ».
+
 - FIX: a piece linked to several mails of the conversation is shown once in the Dolibarr panel :   1.168.1
   - its cross unlinks it from every mail of the conversation, after a confirmation that gives their number.
   - undo links it again to the same mails.
