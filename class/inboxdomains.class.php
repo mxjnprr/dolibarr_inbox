@@ -337,12 +337,12 @@ class InboxDomains
 			}
 			$old = $this->db->getRow("SELECT rowid FROM ".$p."inbox_domain WHERE entity = ".((int) $conf->entity)." AND domain = '".$this->db->escape($d)."' AND origin = 'local'");
 			if (is_object($old)) {
-				$this->db->query("UPDATE ".$p."inbox_domain SET category = '".$category."', status = 1 WHERE rowid = ".((int) $old->rowid));
+				$this->db->query("UPDATE ".$p."inbox_domain SET category = '".$this->db->escape($category)."', status = 1 WHERE rowid = ".((int) $old->rowid));
 				$out['added'][] = (int) $old->rowid;
 				continue;
 			}
 			$sql = "INSERT INTO ".$p."inbox_domain (entity, domain, category, origin, status, date_creation, fk_user_creat) VALUES (".((int) $conf->entity).", '".$this->db->escape($d)."',";
-			$sql .= " '".$category."', 'local', 1, '".$this->db->idate(dol_now())."', ".($user instanceof User ? (int) $user->id : 'NULL').")";
+			$sql .= " '".$this->db->escape($category)."', 'local', 1, '".$this->db->idate(dol_now())."', ".($user instanceof User ? (int) $user->id : 'NULL').")";
 			if (!$this->db->query($sql)) {
 				$this->error = $this->db->lasterror();
 				return null;
@@ -404,7 +404,7 @@ class InboxDomains
 				}
 			} elseif (!is_object($this->db->getRow("SELECT rowid FROM ".$p."inbox_domain".$where))) {
 				$this->db->query("INSERT INTO ".$p."inbox_domain (entity, domain, category, origin, status, date_creation) VALUES (".((int) $conf->entity).", '".$this->db->escape($d)."',"
-					." '".$category."', 'shipped', 0, '".$this->db->idate(dol_now())."')");
+					." '".$this->db->escape($category)."', 'shipped', 0, '".$this->db->idate(dol_now())."')");
 				$done[] = $d;
 			}
 		}

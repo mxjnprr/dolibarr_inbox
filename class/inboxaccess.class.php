@@ -113,6 +113,19 @@ class InboxAccess
 	}
 
 	/**
+	 * Colour of a user chosen on his card of Dolibarr (agenda...), as « #rrggbb », '' when none or not valid
+	 *
+	 * @param string $color Value of llx_user.color (« rrggbb », sometimes with its « # »)
+	 * @return string
+	 */
+	public static function userColor($color)
+	{
+		$color = ltrim(trim((string) $color), '#');
+
+		return preg_match('/^[0-9a-f]{6}$/i', $color) ? '#'.strtolower($color) : '';
+	}
+
+	/**
 	 * Address of the small photo of a user ('' when none): the same file the cards of Dolibarr show
 	 *
 	 * @param int    $userId User
@@ -292,7 +305,7 @@ class InboxAccess
 	 * People who can use a mailbox, whatever the way (owner, direct access, group): active internal users only
 	 *
 	 * @param int $accountId Mailbox
-	 * @return array<int,array{id:int,name:string,level:string}> User id => person, ordered by name
+	 * @return array<int,array{id:int,name:string,level:string,photo:string,color:string}> User id => person, ordered by name
 	 */
 	public function usersOf($accountId)
 	{
@@ -321,12 +334,12 @@ class InboxAccess
 			return array();
 		}
 		$out = array();
-		$users = $this->db->getRows("SELECT rowid, entity, firstname, lastname, login, photo FROM ".$prefix."user WHERE rowid IN (".implode(',', array_keys($levels)).")"
+		$users = $this->db->getRows("SELECT rowid, entity, firstname, lastname, login, photo, color FROM ".$prefix."user WHERE rowid IN (".implode(',', array_keys($levels)).")"
 			." AND statut = 1 AND (fk_soc IS NULL OR fk_soc = 0) ORDER BY lastname, firstname, login LIMIT 100000");
 		foreach (is_array($users) ? $users : array() as $u) {
 			$name = trim($u->firstname.' '.$u->lastname);
 			$out[(int) $u->rowid] = array('id' => (int) $u->rowid, 'name' => $name !== '' ? $name : (string) $u->login, 'level' => $levels[(int) $u->rowid],
-				'photo' => self::userPhotoUrl((int) $u->rowid, (string) $u->photo, (int) $u->entity));
+				'photo' => self::userPhotoUrl((int) $u->rowid, (string) $u->photo, (int) $u->entity), 'color' => self::userColor((string) $u->color));
 		}
 
 		return $out;

@@ -61,9 +61,10 @@
 		ft: null,
 		crops: {},
 		// Names of the people assigned seen in the lists (user => name), their photo of Dolibarr (user => address,
-		// '' when none), and the user (1.9.0)
+		// '' when none), their colour of Dolibarr (1.167.0, '#rrggbb' or ''), and the user (1.9.0)
 		people: {},
 		photos: {},
+		colors: {},
 		me: +(I.ctx('INBOX_USER_ID', 0) || 0),
 		rows: [],
 		next: '',
@@ -4156,7 +4157,9 @@
 		return p || null;
 	}
 	function userAvatar(p, cls) {
-		return '<span class="ibx-avatar ' + (cls || 'ibx-avatar--xs') + (p.photo ? ' ibx-js-userphoto" data-photo="' + esc(p.photo) : '') + '" style="--ibx-avatar-h:' + hue('u' + p.id) + '" aria-hidden="true">'
+		// ring (1.167.0): colour of the user in Dolibarr, only a strict #rrggbb goes into the style
+		const ring = /^#[0-9a-f]{6}$/.test(p.ring || '') ? p.ring : '';
+		return '<span class="ibx-avatar ' + (cls || 'ibx-avatar--xs') + (ring ? ' ibx-avatar--ring' : '') + (p.photo ? ' ibx-js-userphoto" data-photo="' + esc(p.photo) : '') + '" style="--ibx-avatar-h:' + hue('u' + p.id) + (ring ? ';--ibx-avatar-ring:' + ring : '') + '" aria-hidden="true">'
 			+ esc(initials(p.name, p.email)) + '</span>';
 	}
 
@@ -5577,12 +5580,16 @@
 			S.people[+k] = typeof p === 'string' ? p : (p.name || '');
 			if (p && typeof p === 'object') {
 				S.photos[+k] = p.photo || '';
+				S.colors[+k] = p.color || '';
 			}
 		});
 	}
-	/** Avatar of a user of Dolibarr: the photo of the card first, else the initials */
+	/**
+	 * Avatar of a person assigned: the photo of the card first, else the initials; a ring in the colour of the user
+	 * when one is chosen on his card of Dolibarr (the same as in the agenda), none otherwise
+	 */
 	function personAvatar(id) {
-		return userAvatar({ id, name: S.people[id] || '', email: '', photo: S.photos[id] || '' }, 'ibx-avatar--xs' + (id === S.me ? ' is-me' : ''));
+		return userAvatar({ id, name: S.people[id] || '', email: '', photo: S.photos[id] || '', ring: S.colors[id] || '' }, 'ibx-avatar--xs' + (id === S.me ? ' is-me' : ''));
 	}
 	function personName(id) {
 		return id === S.me ? t('InboxMe') : (S.people[id] || '#' + id);
@@ -5765,6 +5772,7 @@
 		people.forEach(p => {
 			S.people[p.id] = p.name;
 			S.photos[p.id] = p.photo || '';
+			S.colors[p.id] = p.color || '';
 		});
 		// Me first, then by name
 		people.sort((a, b) => (b.id === S.me) - (a.id === S.me) || a.name.localeCompare(b.name));

@@ -115,7 +115,7 @@ if ($accounts === null) {
 	$db->close();
 	inboxLiveReply(401, array('error' => 'token'));
 }
-$since = isset($_GET['since']) ? max(0, (int) $_GET['since']) : 0;
+$since = max(0, GETPOSTINT('since', 1));
 $out = InboxEvent::since($db, $token['e'], $token['u'], $accounts, $since);
 $db->close();
 // Little time left, or mailboxes lost: the tab asks a new token (ajax/event.php, which checks the rights again)

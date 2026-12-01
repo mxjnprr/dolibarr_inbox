@@ -56,6 +56,12 @@ if (!$res) {
  * @var Translate $langs
  */
 
+// Module disabled: no application to install, no mailto: handler
+if (!isModEnabled('inbox')) {
+	http_response_code(403);
+	accessforbidden('', 0, 0, 1);
+}
+
 $langs->loadLangs(array('inbox@inbox'));
 
 $accent = getDolGlobalString('INBOX_ACCENT', '#8a2b6e');

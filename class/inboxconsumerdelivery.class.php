@@ -189,7 +189,7 @@ class InboxConsumerDelivery
 			foreach ($keys as $key => $mailId) {
 				$sql = "INSERT INTO ".$p."inbox_consumer_event (entity, fk_consumer, fk_account, event, message_id, fk_mail, status, attempts, next_try, datec)"
 					." VALUES (".((int) $conf->entity).", ".((int) $g['id']).", ".((int) $account->id).", '".self::EVENT_RECEIVED."', '".$this->db->escape($key)."', ".((int) $mailId).","
-					." '".self::STATUS_WAITING."', 0, '".$now."', '".$now."')";
+					." '".$this->db->escape(self::STATUS_WAITING)."', 0, '".$now."', '".$now."')";
 				if ($this->db->query($sql)) {
 					$n++;
 				} else {
@@ -231,7 +231,7 @@ class InboxConsumerDelivery
 		}, array_keys($declared)));
 		$rows = $this->db->getRows("SELECT e.rowid, e.fk_consumer, e.message_id, e.fk_mail, e.attempts, e.datec, c.code, c.actions, c.folders, c.mode"
 			." FROM ".$p."inbox_consumer_event as e INNER JOIN ".$p."inbox_consumer as c ON c.rowid = e.fk_consumer AND c.paused = 0 AND c.code IN (".$codes.")"
-			." WHERE e.fk_account = ".((int) $account->id)." AND e.status = '".self::STATUS_WAITING."' AND (e.next_try IS NULL OR e.next_try <= '".$this->db->idate($now)."')"
+			." WHERE e.fk_account = ".((int) $account->id)." AND e.status = '".$this->db->escape(self::STATUS_WAITING)."' AND (e.next_try IS NULL OR e.next_try <= '".$this->db->idate($now)."')"
 			." ORDER BY e.rowid LIMIT ".(self::BATCH + 1));
 		if (!is_array($rows) || !$rows) {
 			return $out;
@@ -250,8 +250,8 @@ class InboxConsumerDelivery
 				}
 				// Taken by this delivery only (the scheduled job and a page may synchronise at the same time), the try
 				// counted now (1.146.1): a module that kills the process (memory, time limit) still ends « failed »
-				$this->db->query("UPDATE ".$p."inbox_consumer_event SET status = '".self::STATUS_RUNNING."', attempts = attempts + 1, next_try = '".$this->db->idate($now + self::STALE)."'"
-					." WHERE rowid = ".((int) $e->rowid)." AND status = '".self::STATUS_WAITING."'");
+				$this->db->query("UPDATE ".$p."inbox_consumer_event SET status = '".$this->db->escape(self::STATUS_RUNNING)."', attempts = attempts + 1, next_try = '".$this->db->idate($now + self::STALE)."'"
+					." WHERE rowid = ".((int) $e->rowid)." AND status = '".$this->db->escape(self::STATUS_WAITING)."'");
 				if ((int) $this->db->affected_rows(true) !== 1) {
 					continue;
 				}
@@ -279,7 +279,7 @@ class InboxConsumerDelivery
 	{
 		global $conf;
 
-		$rows = $this->db->getRows("SELECT rowid, fk_consumer, attempts FROM ".$this->db->prefix()."inbox_consumer_event WHERE status = '".self::STATUS_RUNNING."'"
+		$rows = $this->db->getRows("SELECT rowid, fk_consumer, attempts FROM ".$this->db->prefix()."inbox_consumer_event WHERE status = '".$this->db->escape(self::STATUS_RUNNING)."'"
 			." AND next_try < '".$this->db->idate(dol_now())."' AND ".($accountId > 0 ? "fk_account = ".((int) $accountId) : "entity = ".((int) $conf->entity))." LIMIT 500");
 		$n = 0;
 		foreach (is_array($rows) ? $rows : array() as $e) {
@@ -319,7 +319,7 @@ class InboxConsumerDelivery
 		if ($mail->spam_check !== null && (string) $mail->spam_check === '0' && InboxSpamCheck::enabled()
 			&& (int) $this->db->jdate($e->datec) > dol_now() - InboxSpamCheck::RECENT) {
 			// Put off, not a try of the module
-			$this->db->query("UPDATE ".$this->db->prefix()."inbox_consumer_event SET status = '".self::STATUS_WAITING."', attempts = GREATEST(0, attempts - 1),"
+			$this->db->query("UPDATE ".$this->db->prefix()."inbox_consumer_event SET status = '".$this->db->escape(self::STATUS_WAITING)."', attempts = GREATEST(0, attempts - 1),"
 				." next_try = '".$this->db->idate(dol_now() + 60)."' WHERE rowid = ".((int) $e->rowid));
 			return 0;
 		}
@@ -462,7 +462,7 @@ class InboxConsumerDelivery
 			$this->finish($e, self::STATUS_FAILED, $error);
 			$this->db->query("UPDATE ".$p."inbox_consumer_event SET attempts = ".$attempts." WHERE rowid = ".((int) $e->rowid));
 		} else {
-			$this->db->query("UPDATE ".$p."inbox_consumer_event SET status = '".self::STATUS_WAITING."', attempts = ".$attempts.", next_try = '".$this->db->idate(dol_now() + self::DELAYS[$attempts - 1])."',"
+			$this->db->query("UPDATE ".$p."inbox_consumer_event SET status = '".$this->db->escape(self::STATUS_WAITING)."', attempts = ".$attempts.", next_try = '".$this->db->idate(dol_now() + self::DELAYS[$attempts - 1])."',"
 				." error = '".$this->db->escape($error)."' WHERE rowid = ".((int) $e->rowid));
 		}
 		$this->db->query("UPDATE ".$p."inbox_consumer SET last_error = '".$this->db->escape($error)."', errors_in_row = errors_in_row + 1 WHERE rowid = ".((int) $e->fk_consumer));
@@ -480,7 +480,7 @@ class InboxConsumerDelivery
 	{
 		$p = $this->db->prefix();
 		$rows = $this->db->getRows("SELECT c.code, e.status, COUNT(e.rowid) as n FROM ".$p."inbox_consumer_event as e INNER JOIN ".$p."inbox_consumer as c ON c.rowid = e.fk_consumer"
-			." WHERE e.fk_account = ".((int) $accountId)." AND e.status IN ('".self::STATUS_WAITING."', '".self::STATUS_RUNNING."', '".self::STATUS_FAILED."') GROUP BY c.code, e.status LIMIT 1000");
+			." WHERE e.fk_account = ".((int) $accountId)." AND e.status IN ('".$this->db->escape(self::STATUS_WAITING)."', '".$this->db->escape(self::STATUS_RUNNING)."', '".$this->db->escape(self::STATUS_FAILED)."') GROUP BY c.code, e.status LIMIT 1000");
 		$out = array();
 		foreach (is_array($rows) ? $rows : array() as $r) {
 			$c = (string) $r->code;
@@ -513,7 +513,7 @@ class InboxConsumerDelivery
 	public function dropWaiting($accountId)
 	{
 		$this->db->query("DELETE FROM ".$this->db->prefix()."inbox_consumer_event WHERE fk_account = ".((int) $accountId)
-			." AND status IN ('".self::STATUS_WAITING."', '".self::STATUS_RUNNING."')");
+			." AND status IN ('".$this->db->escape(self::STATUS_WAITING)."', '".$this->db->escape(self::STATUS_RUNNING)."')");
 	}
 
 	/**
@@ -529,7 +529,7 @@ class InboxConsumerDelivery
 		$p = $this->db->prefix();
 		if (!InboxConsumer::enabled()) {
 			// Turned off on the instance: the authorizations are kept, the queue is emptied
-			$this->db->query("DELETE FROM ".$p."inbox_consumer_event WHERE entity = ".((int) $conf->entity)." AND status IN ('".self::STATUS_WAITING."', '".self::STATUS_RUNNING."')");
+			$this->db->query("DELETE FROM ".$p."inbox_consumer_event WHERE entity = ".((int) $conf->entity)." AND status IN ('".$this->db->escape(self::STATUS_WAITING)."', '".$this->db->escape(self::STATUS_RUNNING)."')");
 			$this->output = 'Modules subscribed turned off';
 			return 0;
 		}
@@ -539,7 +539,7 @@ class InboxConsumerDelivery
 		// Taken by a delivery that died: given again
 		$this->recoverStale(0);
 		$rows = $this->db->getRows("SELECT DISTINCT e.fk_account FROM ".$p."inbox_consumer_event as e INNER JOIN ".$p."inbox_account as a ON a.rowid = e.fk_account"
-			." WHERE e.entity = ".((int) $conf->entity)." AND e.status = '".self::STATUS_WAITING."' AND e.next_try <= '".$now."'"
+			." WHERE e.entity = ".((int) $conf->entity)." AND e.status = '".$this->db->escape(self::STATUS_WAITING)."' AND e.next_try <= '".$now."'"
 			." AND a.status = ".InboxAccount::STATUS_ACTIVE." AND a.protected = 0 LIMIT 500");
 		$total = array('done' => 0, 'skipped' => 0, 'errors' => 0, 'left' => 0);
 		$boxes = 0;
@@ -575,9 +575,9 @@ class InboxConsumerDelivery
 		if (!$db->DDLDescTable($p.'inbox_consumer_event')) {
 			return 0;
 		}
-		$db->query("UPDATE ".$p."inbox_consumer_event SET status = '".self::STATUS_SKIPPED."', error = 'Waited too long', date_done = '".$db->idate(dol_now())."'"
-			." WHERE status = '".self::STATUS_WAITING."' AND datec < '".$limit."'");
-		if (!$db->query("DELETE FROM ".$p."inbox_consumer_event WHERE status IN ('".self::STATUS_DONE."', '".self::STATUS_SKIPPED."', '".self::STATUS_FAILED."') AND date_done < '".$limit."'")) {
+		$db->query("UPDATE ".$p."inbox_consumer_event SET status = '".$db->escape(self::STATUS_SKIPPED)."', error = 'Waited too long', date_done = '".$db->idate(dol_now())."'"
+			." WHERE status = '".$db->escape(self::STATUS_WAITING)."' AND datec < '".$limit."'");
+		if (!$db->query("DELETE FROM ".$p."inbox_consumer_event WHERE status IN ('".$db->escape(self::STATUS_DONE)."', '".$db->escape(self::STATUS_SKIPPED)."', '".$db->escape(self::STATUS_FAILED)."') AND date_done < '".$limit."'")) {
 			return -1;
 		}
 

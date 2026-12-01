@@ -1564,6 +1564,11 @@ textarea.ibx-field { min-height: 6rem; padding: var(--ibx-s2); resize: vertical;
 .ibx-assignpick__row { display: flex; align-items: center; gap: var(--ibx-s2); min-height: 2.25rem; padding: 0 var(--ibx-s2); border-radius: var(--ibx-radius); cursor: pointer; }
 .ibx-assignpick__row:hover { background: var(--ibx-bg-hover); }
 .ibx-assignpick__row .ibx-avatar--xs { border: 0; }
+/* Person assigned with a colour chosen on his card of Dolibarr (1.167.0, the same as in the agenda): a thin ring of
+   it, kept off the photo by a line of the background so that light and dark colours stay visible on both themes.
+   After the rules above that remove the border of the small avatars, none when the user has no colour */
+.ibx-avatar.ibx-avatar--ring { border: 1px solid var(--ibx-bg); box-shadow: 0 0 0 2px var(--ibx-avatar-ring); }
+.ibx-avatar.ibx-avatar--ring.has-picture { box-shadow: 0 0 0 2px var(--ibx-avatar-ring); }
 .ibx-notifpanel__title { flex: 1; min-width: 0; margin: 0; font-size: var(--ibx-fs-lg); font-weight: 600; overflow-wrap: anywhere; hyphens: auto; }
 .ibx-notifpanel__body { overflow: auto; min-height: 0; }
 .ibx-notifpanel__list { list-style: none; margin: 0; }

@@ -1,5 +1,13 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: code checks of the Dolibarr good practices, the installable application follows the module state :   1.167.1
+  - manifest of the application refused when the module is disabled.
+  - parameter of the live channel read by GETPOSTINT, values of the SQL always escaped.
+
+- NEW: the avatars of the people assigned to a mail have a ring in the colour of the user in Dolibarr :   1.167.0
+  - the colour of the user card (the one of the agenda), in the list, the reading and the « Assign people » dialog.
+  - no ring for a user without a colour; a line of the background keeps the ring off the photo.
+
 - FIX: the button that assigns other people to a mail is named « Assign… » instead of « Change » :   1.166.2
   - same people group icon with a plus on the button and in the menus, dialog titled « Assign people ».
   - « Assign me » tells its Space shortcut on the mail selected in the list, in the bubble of the module shown after 700 ms.
