@@ -53,6 +53,9 @@ class InboxLead
 	/** Fields of the contact: name of the field of the page of creation of Dolibarr */
 	const CONTACT_FIELDS = array('firstname', 'lastname', 'poste', 'phone_pro', 'phone_mobile', 'email');
 
+	/** Fields of the delivery address, a contact of the thirdparty (1.168.0) */
+	const DELIVERY_FIELDS = array('address', 'zipcode', 'town', 'country_id');
+
 	/** « Label: value » lines and fields of a vCard: normalized label => field (thirdparty « s: », contact « c: ») */
 	const LABELS = array(
 		'nom' => 'c:lastname', 'name' => 'c:lastname', 'last name' => 'c:lastname', 'lastname' => 'c:lastname', 'nachname' => 'c:lastname', 'cognome' => 'c:lastname', 'apellido' => 'c:lastname', 'apellidos' => 'c:lastname',
@@ -112,7 +115,7 @@ class InboxLead
 	 */
 	public function extract($row, $message)
 	{
-		$out = array('soc' => array(), 'contact' => array());
+		$out = array('soc' => array(), 'contact' => array(), 'delivery' => array());
 		$add = function ($part, $field, $value, $source, $quote = '') use (&$out) {
 			$value = self::cleanValue($field, (string) $value);
 			if ($value === '' || mb_strlen($value, 'UTF-8') > 255) {
@@ -137,12 +140,26 @@ class InboxLead
 			$email = strtolower((string) $row->requester_email);
 			$display = (string) $row->requester_name;
 			$data = json_decode((string) ($row->source_data ?? ''), true);
-			$map = array('company' => 's:name', 'firstname' => 'c:firstname', 'lastname' => 'c:lastname', 'phone' => 's:phone', 'siren' => 's:idprof1', 'vat' => 's:tva_intra',
-				'address' => 's:address', 'zip' => 's:zipcode', 'town' => 's:town');
-			foreach (is_array($data) ? $data : array() as $k => $v) {
-				if (isset($map[$k]) && is_scalar($v)) {
+			$data = is_array($data) ? array_map('strval', array_filter($data, 'is_scalar')) : array();
+			$map = array('company' => 's:name', 'firstname' => 'c:firstname', 'lastname' => 'c:lastname', 'phone' => 's:phone', 'vat' => 's:tva_intra');
+			foreach ($data as $k => $v) {
+				if (isset($map[$k])) {
 					list($part, $field) = explode(':', $map[$k]);
-					$add($part === 's' ? 'soc' : 'contact', $field, (string) $v, 'header');
+					$add($part === 's' ? 'soc' : 'contact', $field, $v, 'header');
+				}
+			}
+			// SIREN or SIRET, told by its length (a SIRET gives its SIREN below)
+			foreach (self::profIds((string) ($data['siren'] ?? '')) as $field => $v) {
+				$add('soc', $field, $v, 'header');
+			}
+			// Address of the thirdparty, and the delivery address when the site says it differs (1.168.0)
+			foreach (array('soc' => '', 'delivery' => 'delivery_') as $part => $prefix) {
+				$add($part, 'address', self::joinAddress((string) ($data[$prefix.'address'] ?? ''), (string) ($data[$prefix.'address2'] ?? '')), 'header');
+				$add($part, 'zipcode', (string) ($data[$prefix.'zip'] ?? ''), 'header');
+				$add($part, 'town', (string) ($data[$prefix.'town'] ?? ''), 'header');
+				$country = $this->countryId((string) ($data[$prefix.'country'] ?? ''));
+				if ($country > 0) {
+					$add($part, 'country_id', (string) $country, 'header');
 				}
 			}
 		}
@@ -210,6 +227,11 @@ class InboxLead
 			}
 		}
 		$this->zipTown($out);
+		$this->zipTown($out, 'delivery');
+		// A delivery address is a contact of its own only when it differs from the address of the thirdparty
+		if (empty($out['delivery']['address']) || self::sameAddress(self::firstValues($out['delivery']), self::firstValues($out['soc']))) {
+			$out['delivery'] = array();
+		}
 		// A module adds its values and fields (hook inboxLeadExtract)
 		$this->moduleValues($row, $message, $out);
 		$out['private'] = $category === InboxDomains::PUBLIC && empty($out['soc']['name']);
@@ -294,18 +316,19 @@ class InboxLead
 	 * Zip code of a town or town of a zip code from the dictionary of Dolibarr (Setup > Dictionaries > Zip codes),
 	 * when the answer is one
 	 *
-	 * @param array<string,mixed> $out Values found, completed
+	 * @param array<string,mixed> $out  Values found, completed
+	 * @param string              $part soc, or delivery
 	 * @return void
 	 */
-	protected function zipTown(array &$out)
+	protected function zipTown(array &$out, $part = 'soc')
 	{
-		$town = (string) ($out['soc']['town'][0]['value'] ?? '');
-		$zip = (string) ($out['soc']['zipcode'][0]['value'] ?? '');
+		$town = (string) ($out[$part]['town'][0]['value'] ?? '');
+		$zip = (string) ($out[$part]['zipcode'][0]['value'] ?? '');
 		if (($town === '') === ($zip === '')) {
 			return;
 		}
 		$p = $this->db->prefix();
-		$country = (int) ($out['soc']['country_id'][0]['value'] ?? 0);
+		$country = (int) ($out[$part]['country_id'][0]['value'] ?? 0);
 		$where = " WHERE active = 1".($country > 0 ? " AND fk_pays = ".$country : "");
 		if ($zip === '') {
 			$rows = $this->db->getRows("SELECT DISTINCT zip as v FROM ".$p."c_ziptown".$where." AND LOWER(town) = '".$this->db->escape(mb_strtolower($town, 'UTF-8'))."' LIMIT 2");
@@ -315,8 +338,102 @@ class InboxLead
 			$field = 'town';
 		}
 		if (is_array($rows) && count($rows) === 1 && (string) $rows[0]->v !== '') {
-			$out['soc'][$field][] = array('value' => (string) $rows[0]->v, 'source' => 'dictionary');
+			$out[$part][$field][] = array('value' => (string) $rows[0]->v, 'source' => 'dictionary');
 		}
+	}
+
+	/**
+	 * Country of a value of a site: its ISO code (FR), else its name in the language of the user or in English
+	 *
+	 * @param string $value Code or name
+	 * @return int           Id in the dictionary of the countries, 0 when unknown
+	 */
+	public function countryId($value)
+	{
+		$value = trim($value);
+		if ($value === '') {
+			return 0;
+		}
+		if (preg_match('/^[A-Za-z]{2}$/', $value)) {
+			$r = $this->db->getRow("SELECT rowid FROM ".$this->db->prefix()."c_country WHERE active = 1 AND code = '".$this->db->escape(strtoupper($value))."'");
+			if (is_object($r)) {
+				return (int) $r->rowid;
+			}
+		}
+
+		return (int) ($this->countryNames()[self::plain($value)] ?? 0);
+	}
+
+	/**
+	 * SIREN or SIRET given in one field by a site, told by its length: 14 digits is a SIRET, the professional id 2 (its
+	 * SIREN, id 1, is computed from it), anything else stays the professional id 1
+	 *
+	 * @param string $value Value of the site
+	 * @return array<string,string> idprof1 or idprof2 => value (empty when no value)
+	 */
+	public static function profIds($value)
+	{
+		$value = trim($value);
+		$digits = (string) preg_replace('/\D/', '', $value);
+		if ($value === '') {
+			return array();
+		}
+		if (strlen($digits) === 14 && preg_match('/^[\d\s.-]+$/', $value)) {
+			return array('idprof2' => $digits);
+		}
+
+		return array('idprof1' => $value);
+	}
+
+	/**
+	 * Address and its complement of a site, on one line as the field of the panel
+	 *
+	 * @param string $address  Address
+	 * @param string $address2 Complement
+	 * @return string
+	 */
+	public static function joinAddress($address, $address2)
+	{
+		return implode(', ', array_filter(array(trim($address), trim($address2)), 'strlen'));
+	}
+
+	/**
+	 * @param array<string,array<int,array{value:string}>> $part Values found of a part
+	 * @return array<string,string> First value of each field
+	 */
+	protected static function firstValues(array $part)
+	{
+		$out = array();
+		foreach ($part as $field => $values) {
+			if (is_array($values) && isset($values[0]['value'])) {
+				$out[$field] = (string) $values[0]['value'];
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Two addresses alike: address, zip code and town, without case, accents, spaces nor punctuation
+	 *
+	 * @param array<string,string> $a address, zipcode (or zip), town
+	 * @param array<string,string> $b Same
+	 * @return bool
+	 */
+	public static function sameAddress(array $a, array $b)
+	{
+		$norm = function ($x) {
+			return (string) preg_replace('/[^a-z0-9]/', '', strtolower(dol_string_unaccent((string) $x)));
+		};
+		foreach (array('address', 'zip', 'town') as $f) {
+			$va = $a[$f] ?? ($f === 'zip' ? ($a['zipcode'] ?? '') : '');
+			$vb = $b[$f] ?? ($f === 'zip' ? ($b['zipcode'] ?? '') : '');
+			if ($norm($va) !== $norm($vb)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -1393,9 +1510,10 @@ class InboxLead
 	 * @param array<string,string> $soc     Thirdparty (fields of SOC_FIELDS, options_xxx)
 	 * @param array<string,string>|null $contact Contact, null for none
 	 * @param array<string,mixed>  $opts    prospect, customer, supplier, private, vat_subject, commercial, categories[], use_soc (contact only)
-	 * @return array{soc:int,contact:int,contact_error:string}|null
+	 * @param array<string,string>|null $delivery Delivery address different from the one of the thirdparty (DELIVERY_FIELDS), null for none
+	 * @return array{soc:int,contact:int,contact_error:string,delivery:int}|null
 	 */
-	public function create(User $user, $row, array $soc, $contact, array $opts)
+	public function create(User $user, $row, array $soc, $contact, array $opts, $delivery = null)
 	{
 		global $langs;
 
@@ -1515,6 +1633,16 @@ class InboxLead
 				}
 			}
 		}
+		// Delivery address: a contact of its own, the contact « shipping » of the pieces made from the mail
+		$deliveryId = 0;
+		$deliveryMade = false;
+		if (is_array($delivery) && $form['can']['contact']) {
+			$deliveryId = $this->deliveryContact($user, $socId, $delivery, $deliveryMade);
+			if ($deliveryId < 0) {
+				$this->db->rollback();
+				return null;
+			}
+		}
 		if (!$this->linkMail($user, $row, $socId, $contactId)) {
 			$this->db->rollback();
 			return null;
@@ -1533,8 +1661,86 @@ class InboxLead
 		if ($contactId > 0) {
 			$_SESSION['inbox_lead_made']['contact'][(int) $contactId] = dol_now();
 		}
+		if ($deliveryMade) {
+			$_SESSION['inbox_lead_made']['contact'][(int) $deliveryId] = dol_now();
+		}
 
-		return array('soc' => (int) $socId, 'contact' => (int) $contactId, 'contact_error' => $contactError);
+		return array('soc' => (int) $socId, 'contact' => (int) $contactId, 'contact_error' => $contactError, 'delivery' => $deliveryMade ? (int) $deliveryId : 0);
+	}
+
+	/**
+	 * The contact « Delivery address » of a thirdparty: the one already there at this address, else a new one
+	 *
+	 * @param User                 $user     User
+	 * @param int                  $socId    Thirdparty
+	 * @param array<string,string> $delivery Address (DELIVERY_FIELDS)
+	 * @param bool                 $made     Set to true when the contact was created here
+	 * @return int Contact, 0 when no address or the same as the thirdparty, -1 on error
+	 */
+	public function deliveryContact(User $user, $socId, array $delivery, &$made = false)
+	{
+		global $langs;
+
+		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
+		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
+		$made = false;
+		$d = array();
+		foreach (self::DELIVERY_FIELDS as $f) {
+			$d[$f] = $f === 'country_id' ? (string) (int) ($delivery[$f] ?? 0) : self::cleanValue($f, (string) ($delivery[$f] ?? ''));
+		}
+		if ($d['address'] === '' || ($d['zipcode'] === '' && $d['town'] === '')) {
+			return 0;
+		}
+		$s = new Societe($this->db);
+		if ($s->fetch((int) $socId) <= 0) {
+			$this->fail('contact', $s->error ?: 'InboxErrorCannotCreate');
+			return -1;
+		}
+		if (self::sameAddress($d, array('address' => $s->address, 'zip' => $s->zip, 'town' => $s->town))) {
+			return 0;
+		}
+		$existing = $this->deliveryContactOf((int) $socId, $d);
+		if ($existing > 0) {
+			return $existing;
+		}
+		$langs->load('inbox@inbox');
+		$c = new Contact($this->db);
+		$c->socid = (int) $socId;
+		$c->lastname = $langs->transnoentities('InboxLeadDeliveryContactName');
+		$c->address = $d['address'];
+		$c->zip = $d['zipcode'];
+		$c->town = $d['town'];
+		$c->country_id = (int) $d['country_id'] ?: (int) $s->country_id;
+		$c->statut = 1;
+		$this->fitColumns($c, 'socpeople');
+		$id = $c->create($user);
+		if ($id <= 0) {
+			$this->fail('contact', $c->error ?: implode(', ', (array) $c->errors));
+			return -1;
+		}
+		$made = true;
+
+		return (int) $id;
+	}
+
+	/**
+	 * Active contact of a thirdparty at this address (address, zip code and town alike)
+	 *
+	 * @param int                  $socId   Thirdparty
+	 * @param array<string,string> $address address, zipcode (or zip), town
+	 * @return int Contact, 0 when none
+	 */
+	public function deliveryContactOf($socId, array $address)
+	{
+		$rows = $this->db->getRows("SELECT rowid, address, zip, town FROM ".$this->db->prefix()."socpeople WHERE fk_soc = ".((int) $socId)
+			." AND statut = 1 AND address IS NOT NULL AND address <> '' ORDER BY rowid LIMIT 200");
+		foreach (is_array($rows) ? $rows : array() as $r) {
+			if (self::sameAddress($address, array('address' => (string) $r->address, 'zip' => (string) $r->zip, 'town' => (string) $r->town))) {
+				return (int) $r->rowid;
+			}
+		}
+
+		return 0;
 	}
 
 	/**
@@ -1575,9 +1781,10 @@ class InboxLead
 	 * @param User $user      User who created
 	 * @param int  $socId     Thirdparty (0: kept, a contact of a thirdparty already there)
 	 * @param int  $contactId Contact
+	 * @param int  $deliveryId Contact « Delivery address » (1.168.0)
 	 * @return bool
 	 */
-	public function undo(User $user, $socId, $contactId)
+	public function undo(User $user, $socId, $contactId, $deliveryId = 0)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/societe/class/societe.class.php';
 		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
@@ -1587,19 +1794,19 @@ class InboxLead
 		$made = function ($type, $id) use ($recent) {
 			return (int) ($_SESSION['inbox_lead_made'][$type][(int) $id] ?? 0) >= $recent;
 		};
-		if (($contactId > 0 && !$made('contact', $contactId)) || ($socId > 0 && !$made('societe', $socId))) {
+		if (($contactId > 0 && !$made('contact', $contactId)) || ($deliveryId > 0 && !$made('contact', $deliveryId)) || ($socId > 0 && !$made('societe', $socId))) {
 			return (bool) $this->fail('undo', 'InboxErrorCannotCreate');
 		}
-		if ($contactId > 0) {
+		foreach (array_filter(array((int) $deliveryId, (int) $contactId)) as $id) {
 			$c = new Contact($this->db);
-			if ($c->fetch($contactId) <= 0 || (int) $c->user_creation_id !== (int) $user->id || $c->date_creation < $recent) {
+			if ($c->fetch($id) <= 0 || (int) $c->user_creation_id !== (int) $user->id || $c->date_creation < $recent) {
 				return (bool) $this->fail('undo', 'InboxErrorCannotCreate');
 			}
 			if ($c->delete($user) <= 0) {
 				return (bool) $this->fail('undo', $c->error);
 			}
-			$linker->forgetElement('contact', $contactId);
-			unset($_SESSION['inbox_lead_made']['contact'][(int) $contactId]);
+			$linker->forgetElement('contact', $id);
+			unset($_SESSION['inbox_lead_made']['contact'][$id]);
 		}
 		if ($socId > 0) {
 			$s = new Societe($this->db);
@@ -1696,9 +1903,10 @@ class InboxLead
 	 * @param int                  $mailId  Mail of the index
 	 * @param int                  $socId   Thirdparty created
 	 * @param array<string,string>|null $contact Contact of the panel
+	 * @param array<string,string>|null $delivery Delivery address of the panel (1.168.0)
 	 * @return int Contact created, 0 when none or left for later
 	 */
-	public function afterFullPage(User $user, $mailId, $socId, $contact)
+	public function afterFullPage(User $user, $mailId, $socId, $contact, $delivery = null)
 	{
 		require_once DOL_DOCUMENT_ROOT.'/contact/class/contact.class.php';
 		$row = $this->db->getRow("SELECT * FROM ".$this->db->prefix()."inbox_mail WHERE rowid = ".((int) $mailId));
@@ -1722,6 +1930,9 @@ class InboxLead
 					$contactId = 0;
 				}
 			}
+		}
+		if (is_array($delivery) && $user->hasRight('societe', 'contact', 'creer') && $this->deliveryContact($user, (int) $socId, $delivery) < 0) {
+			dol_syslog(__METHOD__.' delivery contact not created: '.$this->error, LOG_WARNING);
 		}
 		if (is_object($row)) {
 			// The thirdparty itself is linked by the intent; its conversation and the contact here

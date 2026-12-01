@@ -52,7 +52,8 @@ require_once __DIR__.'/inboxreader.class.php';
 class InboxDataSource
 {
 	/** Fields the data may fill */
-	const FIELDS = array('email', 'firstname', 'lastname', 'company', 'phone', 'siren', 'vat', 'address', 'zip', 'town', 'ref');
+	const FIELDS = array('email', 'firstname', 'lastname', 'company', 'phone', 'siren', 'vat', 'address', 'address2', 'zip', 'town', 'country',
+		'delivery_address', 'delivery_address2', 'delivery_zip', 'delivery_town', 'delivery_country', 'ref');
 
 	/** Kinds of request: the piece offered to create ('' = none) */
 	const TYPES = array('', 'propal', 'commande', 'societe', 'ticket');
@@ -71,6 +72,14 @@ class InboxDataSource
 		'address' => 'address', 'adresse' => 'address', 'street' => 'address', 'strasse' => 'address', 'indirizzo' => 'address', 'direccion' => 'address',
 		'zip' => 'zip', 'zipcode' => 'zip', 'postcode' => 'zip', 'postalcode' => 'zip', 'cp' => 'zip', 'codepostal' => 'zip', 'plz' => 'zip', 'cap' => 'zip',
 		'town' => 'town', 'city' => 'town', 'ville' => 'town', 'ort' => 'town', 'stadt' => 'town', 'citta' => 'town', 'ciudad' => 'town',
+		'address1' => 'address', 'address2' => 'address2', 'addresscomplement' => 'address2', 'complementadresse' => 'address2', 'adresse2' => 'address2',
+		'country' => 'country', 'countrycode' => 'country', 'pays' => 'country', 'land' => 'country', 'paese' => 'country', 'pais' => 'country',
+		// Delivery address, when the site says it differs from the address of the thirdparty (1.168.0)
+		'deliveryaddress' => 'delivery_address', 'deliveryaddress1' => 'delivery_address', 'shippingaddress' => 'delivery_address', 'adresselivraison' => 'delivery_address',
+		'deliveryaddress2' => 'delivery_address2', 'shippingaddress2' => 'delivery_address2',
+		'deliveryzip' => 'delivery_zip', 'deliverypostcode' => 'delivery_zip', 'shippingzip' => 'delivery_zip', 'shippingpostcode' => 'delivery_zip',
+		'deliverytown' => 'delivery_town', 'deliverycity' => 'delivery_town', 'shippingtown' => 'delivery_town', 'shippingcity' => 'delivery_town',
+		'deliverycountry' => 'delivery_country', 'shippingcountry' => 'delivery_country',
 		'ref' => 'ref', 'id' => 'ref', 'reference' => 'ref', 'number' => 'ref', 'requestid' => 'ref', 'quotationid' => 'ref', 'orderid' => 'ref', 'ticketid' => 'ref',
 	);
 

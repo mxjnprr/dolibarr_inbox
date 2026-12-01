@@ -54,9 +54,9 @@ function inboxLeadMail()
 }
 
 /**
- * What the panel sent: thirdparty, contact (null when not created), options
+ * What the panel sent: thirdparty, contact (null when not created), options, delivery address (null when none)
  *
- * @return array{0:array<string,string>,1:array<string,string>|null,2:array<string,mixed>}
+ * @return array{0:array<string,string>,1:array<string,string>|null,2:array<string,mixed>,3:array<string,string>|null}
  */
 function inboxLeadInput()
 {
@@ -71,8 +71,11 @@ function inboxLeadInput()
 	$opts['categories'] = array_values(array_filter(array_map('intval', (array) ($o['categories'] ?? array()))));
 	$opts['commercial'] = array_values(array_filter(array_map('intval', (array) ($o['commercial'] ?? array()))));
 	$opts['categories_supplier'] = array_values(array_filter(array_map('intval', (array) ($o['categories_supplier'] ?? array()))));
+	// Delivery address different from the one of the thirdparty (1.168.0): a contact of its own
+	$d = inboxAjaxParam('delivery', 'none');
+	$delivery = is_array($d) && $d ? InboxLead::clean($d, InboxLead::DELIVERY_FIELDS) : null;
 
-	return array($soc, $contact, $opts);
+	return array($soc, $contact, $opts, $delivery);
 }
 
 /**
@@ -105,8 +108,8 @@ switch ($action) {
 
 	case 'create':
 		$reader = inboxLeadMail();
-		list($soc, $contact, $opts) = inboxLeadInput();
-		$res = $lead->create($user, $reader->row, $soc, $contact, $opts);
+		list($soc, $contact, $opts, $delivery) = inboxLeadInput();
+		$res = $lead->create($user, $reader->row, $soc, $contact, $opts, $delivery);
 		if ($res === null) {
 			inboxLeadFail($lead);
 		}
@@ -122,9 +125,9 @@ switch ($action) {
 	case 'full':
 		// The full page of creation, filled with the panel; the contact follows when the thirdparty is saved (trigger)
 		$reader = inboxLeadMail();
-		list($soc, $contact, $opts) = inboxLeadInput();
+		list($soc, $contact, $opts, $delivery) = inboxLeadInput();
 		$create = new InboxCreate($db);
-		$url = $create->leadIntent($user, $reader, InboxLead::fullUrl($soc, $contact, $opts), empty($opts['private']) ? $contact : null);
+		$url = $create->leadIntent($user, $reader, InboxLead::fullUrl($soc, $contact, $opts), empty($opts['private']) ? $contact : null, $delivery);
 		if ($url === '') {
 			inboxAjaxError($langs->transnoentities($create->error ?: 'InboxErrorCannotCreate'), 403);
 		}
@@ -132,7 +135,7 @@ switch ($action) {
 		// no break
 
 	case 'undo':
-		if (!$lead->undo($user, (int) inboxAjaxParam('soc', 'int'), (int) inboxAjaxParam('contact', 'int'))) {
+		if (!$lead->undo($user, (int) inboxAjaxParam('soc', 'int'), (int) inboxAjaxParam('contact', 'int'), (int) inboxAjaxParam('delivery', 'int'))) {
 			inboxLeadFail($lead);
 		}
 		inboxAjaxReply(array('done' => 1));

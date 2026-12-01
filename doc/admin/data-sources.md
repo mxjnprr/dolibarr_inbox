@@ -13,6 +13,17 @@ JSON on one line, 2000 characters at most, RFC 2047 when it holds accents, each 
 understood (`email`, `firstname`, `lastname`, `company`, `phone`, `siren`, `vat`, `address`, `zip`, `town`, `id`),
 others are mapped on the source; one header per field is possible too (`X-Form-Phone = phone`).
 
+Address and delivery address (1.168.0):
+
+- `address`, `address2`, `zip`, `town`, `country` (ISO code like `FR`, or a name) fill the address of the thirdparty;
+  `address2` is added to the address after a comma.
+- `siren` takes a SIREN or a SIRET, told by its length: 14 digits is a SIRET (professional id 2), its first 9 digits
+  the SIREN (professional id 1, the French VAT number computed from it).
+- `delivery_address`, `delivery_address2`, `delivery_zip`, `delivery_town`, `delivery_country`: a delivery address
+  different from the one of the thirdparty. The panel « New customer » offers a contact « Delivery address » of the
+  thirdparty with it (an existing contact at the same address is used instead), and the proposals and orders created
+  from the mail get this contact as shipping contact. Sent the same as the address of the thirdparty, it is ignored.
+
 The headers are believed only for a trusted sender that is authenticated (DMARC, or DKIM of its domain, read on the
 `Authentication-Results` of the receiving servers of Settings > Server). Then the thirdparty is looked for on the
 address of the requester, the list shows him with the badge of the source, the creation pages are filled with his

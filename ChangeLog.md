@@ -1,5 +1,14 @@
 # CHANGELOG INBOX FOR [DOLIBARR ERP CRM](https://www.dolibarr.org)
 
+- FIX: a piece linked to several mails of the conversation is shown once in the Dolibarr panel :   1.168.1
+  - its cross unlinks it from every mail of the conversation, after a confirmation that gives their number.
+  - undo links it again to the same mails.
+
+- NEW: a data source gives the address, the country and a delivery address, a SIRET fills both ids :   1.168.0
+  - keys address2, country (ISO code or name) and delivery_*: the delivery address becomes a contact of the
+    thirdparty, the shipping contact of the proposals and orders created from the mail.
+  - the field siren with 14 digits is a SIRET (professional id 2), its SIREN in id 1 and the VAT computed.
+
 - FIX: code checks of the Dolibarr good practices, the installable application follows the module state :   1.167.1
   - manifest of the application refused when the module is disabled.
   - parameter of the live channel read by GETPOSTINT, values of the SQL always escaped.

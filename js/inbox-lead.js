@@ -99,14 +99,14 @@
 
 	/** Initial values: the first value found, else the default values of the page of creation */
 	function initialValues(st) {
-		const v = { soc: {}, contact: {} };
-		['soc', 'contact'].forEach(part => {
+		const v = { soc: {}, contact: {}, delivery: {} };
+		['soc', 'contact', 'delivery'].forEach(part => {
 			Object.keys(st.found[part] || {}).forEach(f => {
 				if ((st.found[part][f] || []).length) {
 					v[part][f] = st.found[part][f][0].value;
 				}
 			});
-			Object.entries(st.form.defaults[part] || {}).forEach(([f, val]) => {
+			Object.entries((part === 'delivery' ? {} : st.form.defaults[part]) || {}).forEach(([f, val]) => {
 				if (v[part][f] === undefined || v[part][f] === '') {
 					v[part][f] = val;
 				}
@@ -134,6 +134,8 @@
 				// Subject to VAT ticked as on the page of Dolibarr, unless its default values say otherwise
 				vat_subject: def.assujtva_value !== undefined ? !!+def.assujtva_value : true,
 				categories: [], categories_supplier: [], contact: true, use_soc: 0,
+				// Delivery address of a data source, different from the one of the thirdparty: a contact of its own
+				delivery: hasDelivery(st),
 			});
 			if (!st.values.soc.typent_id && last.typent_id) {
 				st.values.soc.typent_id = String(last.typent_id);
@@ -191,13 +193,14 @@
 			: '<h3 class="ibx-lead__title"><label class="ibx-inline"><input type="checkbox" class="ibx-js-leadopt" data-opt="contact"' + (o.contact || useSoc ? ' checked' : '') + (useSoc ? ' disabled' : '') + '> ' + th('InboxLeadContactToo') + '</label></h3>'
 				+ (o.contact || useSoc ? '<div class="ibx-lead__grid">' + allContact + moduleFields('contact') + '</div>'
 					+ (f.blockers.contact.length ? '<p class="ibx-muted">' + esc(t('InboxLeadContactLater', f.blockers.contact.join(', '))) + '</p>' : '') : '');
+		const deliveryPart = hasDelivery(st) ? deliveryHtml(st) : '';
 		const privateNames = o.private && !useSoc ? '<div class="ibx-lead__grid">' + fieldHtml(st, 'contact', 'firstname', t('InboxLeadFirstname'), false) + fieldHtml(st, 'contact', 'lastname', t('InboxLeadLastname'), true) + '</div>' : '';
 		const canQuick = useSoc ? f.can.contact : f.can.soc;
 		const full = !useSoc && blockers.length;
 		st.panel.innerHTML = '<div class="ibx-lead__head"><h2 class="ibx-lead__h">' + th('InboxLeadTitle') + '</h2>'
 			+ '<button type="button" class="ibx-btn ibx-btn--icon ibx-js-leadclose" aria-label="' + th('InboxLeadClose') + '" title="' + th('InboxLeadClose') + '">' + ic('chevron-left') + '</button></div>'
 			+ '<div class="ibx-lead__body">' + dups + (st.found.domain_category === 'disposable' ? '<div class="ibx-notice ibx-notice--warning">' + ic('warning') + '<div class="ibx-notice__text">' + th('InboxDomainsDisposableCreate', st.found.domain) + '</div></div>' : '')
-			+ socPart + privateNames + '<div class="ibx-lead__modules ibx-js-leadmodules"></div>' + contactPart + '</div>'
+			+ socPart + privateNames + '<div class="ibx-lead__modules ibx-js-leadmodules"></div>' + contactPart + deliveryPart + '</div>'
 			+ '<div class="ibx-lead__foot">'
 			+ (!canQuick ? '<div class="ibx-notice">' + ic('info') + '<div class="ibx-notice__text">' + th('InboxLeadNoRight') + '</div></div>' : '')
 			+ (full ? '<div class="ibx-notice">' + ic('info') + '<div class="ibx-notice__text">' + esc(t('InboxLeadNeedFull', blockers.join(', '))) + '</div></div>' : '<p class="ibx-formrow__help">' + th(useSoc ? 'InboxLeadHelpContact' : 'InboxLeadHelp') + '</p>')
@@ -216,6 +219,28 @@
 			},
 		} }));
 		checkReady(st);
+	}
+
+	/** A delivery address found (data source of a site), different from the one of the thirdparty */
+	function hasDelivery(st) {
+		return !!((st.found.delivery || {}).address || []).length;
+	}
+
+	/** Block « Delivery address »: a contact of the thirdparty, the contact « shipping » of the pieces made from the mail */
+	function deliveryHtml(st) {
+		const o = st.opts;
+		const v = st.values.delivery;
+		if (!v.country_id) {
+			v.country_id = st.values.soc.country_id || '';
+		}
+		return '<h3 class="ibx-lead__title"><label class="ibx-inline"><input type="checkbox" class="ibx-js-leadopt" data-opt="delivery"' + (o.delivery ? ' checked' : '') + '> '
+			+ th('InboxLeadDeliveryToo') + '</label></h3>'
+			+ (o.delivery ? '<p class="ibx-formrow__help">' + th('InboxLeadDeliveryHelp') + '</p><div class="ibx-lead__grid">'
+				+ fieldHtml(st, 'delivery', 'address', t('InboxLeadAddress'), true) + fieldHtml(st, 'delivery', 'zipcode', t('InboxLeadZip'), false)
+				+ fieldHtml(st, 'delivery', 'town', t('InboxLeadTown'), false)
+				+ '<label class="ibx-lead__label" for="ibx-lead-delivery-country">' + th('InboxLeadCountry') + '</label><div class="ibx-lead__field"><select class="ibx-field" id="ibx-lead-delivery-country" data-combo data-part="delivery" data-field="country_id"><option value=""></option>'
+				+ st.form.countries.map(x => '<option value="' + x.id + '"' + (String(x.id) === String(v.country_id || '') ? ' selected' : '') + '>' + esc(x.label) + '</option>').join('') + '</select></div>'
+				+ '</div>' : '');
 	}
 
 	function vatHtml(o) {
@@ -278,7 +303,8 @@
 		const soc = Object.assign({}, st.values.soc);
 		// A private person: its names go with the thirdparty (Dolibarr makes its contact)
 		const contact = o.use_soc || o.private || o.contact ? Object.assign({}, st.values.contact) : null;
-		return { id: st.mail, soc, contact, opts: { prospect: o.prospect ? 1 : 0, customer: o.customer ? 1 : 0, supplier: o.supplier ? 1 : 0, private: o.private ? 1 : 0,
+		const delivery = o.delivery && hasDelivery(st) ? Object.assign({}, st.values.delivery) : null;
+		return { id: st.mail, soc, contact, delivery, opts: { prospect: o.prospect ? 1 : 0, customer: o.customer ? 1 : 0, supplier: o.supplier ? 1 : 0, private: o.private ? 1 : 0,
 			vat_subject: o.vat_subject ? 1 : 0, commercial: o.commercial, categories: o.prospect || o.customer ? o.categories : [], categories_supplier: o.supplier ? o.categories_supplier : [],
 			use_soc: o.use_soc || 0 } };
 	}
@@ -306,7 +332,7 @@
 		toast(res.contact ? (st.opts.use_soc ? t('InboxLeadContactAdded', who, socName) : t('InboxLeadCreatedBoth', socName, who)) : t('InboxLeadCreated', socName), {
 			duration: 8000, action: t('InboxLeadUndo'), onAction: async () => {
 				try {
-					await post('lead', 'undo', { soc: undoSoc, contact: res.contact });
+					await post('lead', 'undo', { soc: undoSoc, contact: res.contact, delivery: res.delivery || 0 });
 					toast(t('InboxLeadUndone'));
 				} catch (err) {
 					toast(err.message, { error: true });

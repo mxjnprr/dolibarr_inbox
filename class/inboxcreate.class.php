@@ -84,6 +84,9 @@ class InboxCreate
 	/** Pieces whose page of creation has no contact: the contact of the sender added after the creation, with this type */
 	const CONTACT_AFTER = array('order_supplier' => 'CUSTOMER');
 
+	/** Pieces that get the contact at the delivery address of a data source, with this type (1.168.0) */
+	const CONTACT_DELIVERY = array('propal' => 'SHIPPING', 'commande' => 'SHIPPING');
+
 	/** @var DoliDB */
 	protected $db;
 
@@ -413,9 +416,10 @@ class InboxCreate
 	 * @param InboxReader               $reader  Mail loaded (access checked)
 	 * @param string                    $url     Page of creation, filled
 	 * @param array<string,string>|null $contact Contact of the panel
+	 * @param array<string,string>|null $delivery Delivery address of the panel (1.168.0)
 	 * @return string Address of the page, '' if refused
 	 */
-	public function leadIntent(User $user, InboxReader $reader, $url, $contact)
+	public function leadIntent(User $user, InboxReader $reader, $url, $contact, $delivery = null)
 	{
 		if (!InboxElements::canWriteType($user, 'societe')) {
 			$this->error = 'InboxErrorCannotCreate';
@@ -429,7 +433,7 @@ class InboxCreate
 		$intents = $this->intents($user);
 		$token = bin2hex(random_bytes(8));
 		$intents[] = array('type' => 'societe', 'mailref' => $refId, 'mail' => (int) $reader->row->rowid, 'subject' => (string) $reader->row->subject, 'file' => '', 'at' => dol_now(),
-			'lead' => 1, 'contact' => is_array($contact) ? $contact : null, 'token' => $token, 'path' => (string) parse_url($url, PHP_URL_PATH));
+			'lead' => 1, 'contact' => is_array($contact) ? $contact : null, 'delivery' => is_array($delivery) ? $delivery : null, 'token' => $token, 'path' => (string) parse_url($url, PHP_URL_PATH));
 		$this->saveIntents($user, array_slice($intents, -10));
 
 		return self::withToken($url, $token);
@@ -534,11 +538,28 @@ class InboxCreate
 			case 'societe':
 				$q['name'] = ($data['company'] ?? '') !== '' ? $data['company'] : ($person !== '' ? $person : ($name !== '' ? $name : substr($email, (int) strpos($email, '@') + 1)));
 				$q['email'] = $email;
-				$map = array('phone' => 'phone', 'siren' => 'idprof1', 'vat' => 'tva_intra', 'address' => 'address', 'zip' => 'zipcode', 'town' => 'town');
+				$map = array('phone' => 'phone', 'vat' => 'tva_intra', 'zip' => 'zipcode', 'town' => 'town');
 				foreach ($map as $field => $param) {
 					if (($data[$field] ?? '') !== '') {
 						$q[$param] = $data[$field];
 					}
+				}
+				require_once __DIR__.'/inboxlead.class.php';
+				$address = InboxLead::joinAddress($data['address'] ?? '', $data['address2'] ?? '');
+				if ($address !== '') {
+					$q['address'] = $address;
+				}
+				// SIREN or SIRET told by its length: a SIRET fills both ids
+				$ids = InboxLead::profIds($data['siren'] ?? '');
+				if (isset($ids['idprof2'])) {
+					$q['idprof2'] = $ids['idprof2'];
+					$q['idprof1'] = substr($ids['idprof2'], 0, 9);
+				} elseif (isset($ids['idprof1'])) {
+					$q['idprof1'] = $ids['idprof1'];
+				}
+				$country = (new InboxLead($this->db))->countryId($data['country'] ?? '');
+				if ($country > 0) {
+					$q['country_id'] = $country;
 				}
 				break;
 			case 'contact':
@@ -625,10 +646,15 @@ class InboxCreate
 				dol_syslog(__METHOD__.' contact '.$contact.' not added to '.$type.' '.$object->id.': '.$object->error, LOG_WARNING);
 			}
 		}
+		// Delivery address given by a data source: the contact of the thirdparty at this address becomes the contact
+		// « shipping » of the piece (made by the panel « New customer », or by hand)
+		if (isset(self::CONTACT_DELIVERY[$type]) && method_exists($object, 'add_contact')) {
+			$this->addDeliveryContact($type, $object, (int) $found['mail']);
+		}
 		// From the panel « New customer » (A1): its contact, the conversation
 		if (!empty($found['lead'])) {
 			require_once __DIR__.'/inboxlead.class.php';
-			(new InboxLead($this->db))->afterFullPage($user, (int) $found['mail'], (int) $object->id, $found['contact'] ?? null);
+			(new InboxLead($this->db))->afterFullPage($user, (int) $found['mail'], (int) $object->id, $found['contact'] ?? null, $found['delivery'] ?? null);
 		}
 		if ($this->ownTempFile((string) $found['file'])) {
 			$name = dol_sanitizeFileName(dol_trunc('mail '.dol_print_date(dol_now(), '%Y-%m-%d').' '.($found['subject'] ?: 'mail'), 120, 'right', 'UTF-8', 1)).'.eml';
@@ -637,6 +663,42 @@ class InboxCreate
 		}
 
 		return 1;
+	}
+
+	/**
+	 * Contact « shipping » of a piece made from a mail whose data source gave a delivery address: the contact of the
+	 * thirdparty at this address, when there is one and the piece has no contact of this type yet
+	 *
+	 * @param string       $type   propal, commande
+	 * @param CommonObject $object Piece created
+	 * @param int          $mailId Mail of the index
+	 * @return int Contact added, 0 when none
+	 */
+	public function addDeliveryContact($type, $object, $mailId)
+	{
+		$socId = (int) ($object->socid ?? 0);
+		if ($socId <= 0 || $mailId <= 0) {
+			return 0;
+		}
+		$row = $this->db->getRow("SELECT source_data FROM ".$this->db->prefix()."inbox_mail WHERE rowid = ".((int) $mailId));
+		$data = is_object($row) ? json_decode((string) $row->source_data, true) : null;
+		if (!is_array($data) || (string) ($data['delivery_address'] ?? '') === '') {
+			return 0;
+		}
+		require_once __DIR__.'/inboxlead.class.php';
+		$address = array('address' => InboxLead::joinAddress((string) $data['delivery_address'], (string) ($data['delivery_address2'] ?? '')),
+			'zip' => (string) ($data['delivery_zip'] ?? ''), 'town' => (string) ($data['delivery_town'] ?? ''));
+		$contact = (new InboxLead($this->db))->deliveryContactOf($socId, $address);
+		$code = self::CONTACT_DELIVERY[$type];
+		if ($contact <= 0 || $object->getIdContact('external', $code)) {
+			return 0;
+		}
+		if ($object->add_contact($contact, $code, 'external') < 0) {
+			dol_syslog(__METHOD__.' delivery contact '.$contact.' not added to '.$type.' '.$object->id.': '.$object->error, LOG_WARNING);
+			return 0;
+		}
+
+		return $contact;
 	}
 
 	/**

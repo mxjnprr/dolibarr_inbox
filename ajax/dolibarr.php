@@ -272,13 +272,29 @@ switch ($action) {
 		// Pieces linked; a piece removed from Dolibarr meanwhile: its link goes
 		$linker = new InboxLink($db);
 		$links = array();
+		// One card per piece (1.168.1): the same piece linked to several mails of the conversation is shown once,
+		// on the link of the mail read when it has one, with every link of the piece to unlink them together
+		$currentRef = (int) ($byRow[(int) $row->rowid] ?? 0);
+		$byPiece = array();
 		foreach ($linker->listFor(array_values($byRow)) as $l) {
+			$key = $l['type'].':'.$l['element'];
+			if (isset($byPiece[$key])) {
+				$i = $byPiece[$key];
+				$links[$i]['links'][] = $l['id'];
+				$links[$i]['mails'][] = (int) ($mailOf[$l['mailref']] ?? 0);
+				if ($l['mailref'] === $currentRef) {
+					$links[$i] = array_merge($links[$i], array('link' => $l['id'], 'mail' => (int) $row->rowid, 'origin' => $l['origin'], 'date' => $l['date']));
+				}
+				continue;
+			}
 			$d = $elements->describe($user, $l['type'], $l['element']);
 			if ($d === null) {
 				$linker->unlink($l['id'], null, true);
 				continue;
 			}
-			$links[] = array_merge($d, array('link' => $l['id'], 'mail' => (int) ($mailOf[$l['mailref']] ?? 0), 'origin' => $l['origin'], 'date' => $l['date']));
+			$mail = (int) ($mailOf[$l['mailref']] ?? 0);
+			$byPiece[$key] = count($links);
+			$links[] = array_merge($d, array('link' => $l['id'], 'mail' => $mail, 'origin' => $l['origin'], 'date' => $l['date'], 'links' => array($l['id']), 'mails' => array($mail)));
 		}
 		$notes = new InboxNote($db);
 		$noteList = array_map(function ($n) use ($mailOf) {
@@ -476,10 +492,17 @@ switch ($action) {
 
 	case 'unlink':
 		$linker = new InboxLink($db);
-		if ($linker->unlink((int) inboxAjaxParam('link', 'int'), $user) < 0) {
-			inboxDolibarrFail($linker->error);
+		// A piece linked to several mails of the conversation (1.168.1): all its links at once, each one checked
+		$ids = inboxAjaxParam('links', 'none');
+		$ids = is_array($ids) && $ids ? array_slice(array_unique(array_filter(array_map('intval', $ids))), 0, 200) : array((int) inboxAjaxParam('link', 'int'));
+		$done = 0;
+		foreach ($ids as $linkId) {
+			if ($linker->unlink($linkId, $user) < 0) {
+				inboxDolibarrFail($linker->error);
+			}
+			$done++;
 		}
-		inboxAjaxReply(array('done' => 1));
+		inboxAjaxReply(array('done' => $done));
 		// no break
 
 	case 'detach':

@@ -7768,16 +7768,24 @@
 		const x = e.target.closest('.ibx-js-unlink');
 		if (x) {
 			const l = box._data.links.find(k => k.link === +x.dataset.link);
+			// One card per piece (1.168.1): its links to every mail of the conversation go together, said first
+			const ids = l && Array.isArray(l.links) && l.links.length ? l.links : [+x.dataset.link];
+			if (ids.length > 1 && !await confirmBox(t('InboxUnlinkPiece', l.ref || l.kind), th('InboxUnlinkThreadText', l.ref || l.kind, ids.length), t('InboxUnlink'))) {
+				return;
+			}
 			try {
-				await post('dolibarr', 'unlink', { link: +x.dataset.link });
+				await post('dolibarr', 'unlink', { link: ids[0], links: ids });
 			} catch (err) {
 				toast(err.message, { error: true });
 				return;
 			}
 			await loadDolibar(box);
 			if (l) {
+				const mails = [...new Set((l.mails || [l.mail]).map(m => m || mailId))];
 				toast(t('InboxUnlinked', l.ref || l.kind), { action: t('InboxUndo'), onAction: async () => {
-					await post('dolibarr', 'link', { id: l.mail || mailId, type: l.type, element: l.id });
+					for (const m of mails) {
+						await post('dolibarr', 'link', { id: m, type: l.type, element: l.id });
+					}
 					loadDolibar(box);
 				} });
 			}
